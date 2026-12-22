@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SC-IM-NOMA VLC Positioning Lab</title>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#111827;--mut:#6b7280;--acc:#1d4ed8;--line:#e5e7eb}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:#0f172a;color:#fff;padding:10px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:16px;margin:0;font-weight:650}header span{color:#94a3b8;font-size:12px}
+.layout{display:grid;grid-template-columns:310px 1fr;min-height:calc(100vh - 48px)}
+aside{background:#fff;border-right:1px solid var(--line);padding:12px;overflow:auto;max-height:calc(100vh - 48px);position:sticky;top:0}
+main{padding:14px 18px;min-width:0}
+details{border:1px solid var(--line);border-radius:8px;margin:8px 0;padding:4px 10px;background:#fafafa}summary{cursor:pointer;font-weight:600;padding:4px 0}
+.prow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0;font-size:12.5px}.prow span{flex:1}
+input[type=number],select,input[type=text]{width:92px;padding:3px 5px;border:1px solid #cbd5e1;border-radius:5px;font:inherit;background:#fff}
+input[type=text]{width:100%}select{width:auto}
+button{font:inherit;padding:6px 12px;border-radius:7px;border:1px solid #cbd5e1;background:#fff;cursor:pointer}button:hover{background:#f1f5f9}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}button.pri:hover{background:#1e40af}
+.ledrow{display:grid;grid-template-columns:34px 1fr 1fr 26px;gap:5px;margin:3px 0;align-items:center}.ledrow input{width:100%}.ledrow button{padding:2px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:2px solid var(--line);margin-bottom:12px}
+.tabbtn{border:none;border-radius:8px 8px 0 0;background:transparent;padding:8px 12px;font-weight:550;color:var(--mut)}.tabbtn.on{background:#fff;color:var(--acc);box-shadow:0 -2px 0 var(--acc) inset}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px}
+.card h3{margin:0 0 6px;font-size:14px}canvas{width:100%;height:380px;display:block}canvas.sm{height:300px}canvas.tall{height:430px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start}.row>*{flex:1;min-width:300px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.bar .grow{flex:1}
+table{border-collapse:collapse;font-size:12.5px;width:100%}th,td{border:1px solid var(--line);padding:4px 8px;text-align:right}th{background:#f8fafc}td.l{text-align:left}
+.note{font-size:12.5px;margin:4px 0}.note.ok{color:#047857}.note.warn{color:#b45309}.mut{color:var(--mut);font-size:12.5px}
+#status{position:fixed;left:0;right:0;top:0;z-index:9;background:#0f172a;color:#fff;padding:6px 14px;display:flex;gap:12px;align-items:center}
+#status .track{flex:1;height:8px;background:#334155;border-radius:4px;overflow:hidden}#bar{height:100%;width:0;background:#38bdf8}
+.cms{display:flex;gap:16px;flex-wrap:wrap}.cm td,.cm th{text-align:center;min-width:90px;font-size:13px}
+.maps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.maps canvas{height:270px}
+.kv label{display:inline-flex;gap:5px;align-items:center;margin-right:10px;font-size:12.5px}.kv input[type=number]{width:70px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;max-height:none}.maps{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<div id="status" hidden><span id="msg">Running…</span><div class="track"><div id="bar"></div></div><button id="cancel">Cancel</button></div>
+<header><h1>💡 SC-IM-NOMA VLC Positioning Lab</h1><span>Interactive, stand-alone reproduction (full ML: KNN · RF · exact SVM) of “Index Modulation Aided NOMA for VLC-Indoor Positioning Using ML Classification and Regression” — build your own scenarios</span></header>
+<div class="layout">
+<aside>
+  <div class="bar"><button class="pri grow" id="runall">▶ Run all</button><button id="reset">Reset</button></div>
+  <label class="mut">Scenario preset</label><select id="preset" style="width:100%"></select>
+  <div class="bar" style="margin-top:6px"><button id="save">⬇ Save scenario</button><label class="mut" style="cursor:pointer">⬆ Load <input type="file" id="load" accept=".json" hidden></label></div>
+  <details open><summary>LED positions (x, y) [m]</summary><div id="ledtable"></div><button id="addled" style="margin-top:6px">＋ Add LED</button><div class="mut">≥ 3 LEDs needed for 2-D trilateration.</div></details>
+  <div id="params"></div>
+</aside>
+<main>
+<div class="tabs">
+ <button class="tabbtn on" data-t="t1">① Setup & single fix</button><button class="tabbtn" data-t="t2">② BER (Fig 2)</button>
+ <button class="tabbtn" data-t="t3">③ Positioning (Figs 3-4)</button><button class="tabbtn" data-t="t4">④ ML regression (Figs 5-8)</button>
+ <button class="tabbtn" data-t="t5">⑤ Reliability classifier (Fig 9-10)</button><button class="tabbtn" data-t="t6">⑥ Complexity (Fig 11)</button>
+ <button class="tabbtn" data-t="t7">⑦ Paper vs. app</button><button class="tabbtn" data-t="t8">ℹ Notes</button></div>
+
+<section class="tab" id="t1">
+ <div class="row"><div class="card"><h3>Room (Fig 1)</h3><div class="bar"><select id="hm"><option value="min">Weakest-LED gain [dB]</option><option value="max">Strongest-LED gain [dB]</option><option value="cnt">LEDs in FOV</option></select></div><canvas id="cv_setup" class="tall"></canvas></div>
+ <div><div class="card"><h3>Derived quantities</h3><div id="setupinfo"></div></div><div class="card"><canvas id="cv_const" class="sm"></canvas></div></div></div>
+ <div class="card"><h3>Single position fix</h3><div class="bar kv"><label>SNR (dB)<input type="number" id="fixsnr" value="15" min="-10" max="45"></label><label>Frame seed<input type="number" id="fixseed" value="7"></label><button id="newframe">New noise frame</button><span class="mut">Click the room to place the receiver.</span></div>
+ <div class="row"><canvas id="cv_fix" class="tall"></canvas><div><div id="fixtab"></div><p class="mut" id="fixnote"></p></div></div></div>
+</section>
+
+<section class="tab" id="t2" hidden>
+ <div class="card"><h3>Fig 2 — Average BER of near and far users (perfect CSI)</h3>
+ <p class="mut">Both users are served by TX1. BER counts each user's own-layer bits plus the index bits, averaged over the two users. Bottom of the plot = no errors seen in the chosen number of symbols.</p>
+ <div class="bar kv"><label>Near user x,y<input type="number" id="nx" value="1.2" step="0.1"><input type="number" id="ny" value="1.2" step="0.1"></label><label>Far user x,y<input type="number" id="fx" value="3" step="0.1"><input type="number" id="fy" value="3" step="0.1"></label></div>
+ <div class="bar kv"><label style="flex:1">Allocations (α_near, α_far; …) <input type="text" id="alloc" value="0.2,0.8; 0.7,0.3; 0.5,0.5"></label></div>
+ <div class="bar kv"><label>Symbols/point <select id="nsym"><option>20000</option><option>50000</option><option selected>200000</option><option>500000</option><option>1000000</option></select></label>
+ <label>SNR <input type="number" id="blo" value="0">–<input type="number" id="bhi" value="40"> step <input type="number" id="bst" value="4"></label>
+ <label><input type="checkbox" id="dj" checked>JML</label><label><input type="checkbox" id="ds" checked>SIC</label>
+ <button class="pri" id="b_ber">Run BER</button><span id="st_ber" class="note"></span></div>
+ <canvas id="cv_ber" class="tall"></canvas></div>
+</section>
+
+<section class="tab" id="t3" hidden>
+ <div class="card"><h3>Fig 3 — Effect of the channel-gain estimator on positioning</h3>
+ <div class="bar kv"><button class="pri" id="b_f3">Run Fig 3 sweep</button><label><input type="checkbox" id="f3log">log y-axis</label><button id="csv3">CSV</button><span id="st_fig3" class="note"></span></div>
+ <div class="row"><canvas id="cv_fig3"></canvas><div><div id="tab_fig3"></div><p class="mut">Index-error rates are averaged over all LEDs, including distant ones received near 0 dB; SIC and JML hard decisions are nearly identical.</p></div></div>
+ <p class="note" id="sum_fig3"></p></div>
+ <div class="card"><h3>Fig 4 — Positioning-error PDF, RSS-only vs JML-only (design SNR)</h3>
+ <div class="bar"><button class="pri" id="b_f4">Run Fig 4</button><span id="st_fig4" class="note"></span></div><canvas id="cv_fig4"></canvas><p class="note" id="sum_fig4"></p></div>
+</section>
+
+<section class="tab" id="t4" hidden>
+ <div class="card"><h3>ML-aided positioning at the design SNR</h3>
+ <p class="mut">Features: JML-aided gains ĝ₁…ĝ_L and the trilateration fix (x̂, ŷ). Target: true position. Train/test data are simulated on the fly. Models follow Table I: KNN (k=5, distance-weighted), random forest (200 trees, leaf 2), exact kernel SVM (RBF, C=10, ε=0.05, solved by SMO). The full 10 000-sample run takes roughly a minute — progress is shown at the top.</p><p class="mut" id="svinfo"></p>
+ <div class="bar"><button class="pri" id="b_ml">Generate data & train all models</button><button id="csvml">CSV (test errors)</button><span id="st_ml" class="note"></span></div></div>
+ <div class="row"><div class="card"><h3>Fig 5 — Error distribution</h3><canvas id="cv_f5"></canvas></div><div class="card"><h3>Summary</h3><div id="tab_f5"></div><p class="note" id="sum_f5"></p></div></div>
+ <div class="row"><div class="card"><h3>Fig 6 — CDF</h3><canvas id="cv_f6"></canvas></div><div class="card"><h3>Fig 7 — PDF of the regressors</h3><canvas id="cv_f7"></canvas></div></div>
+ <div class="card" id="maps_wrap" hidden><h3>Fig 8 — Spatial distribution of the mean error (common colour scale)</h3>
+ <div class="bar kv"><label>Grid/side<input type="number" id="gridn" value="10" min="4" max="25"></label><label>Frames/point<input type="number" id="reps" value="20" min="2" max="200"></label><label>Margin (m)<input type="number" id="margin" value="0.25" step="0.05" min="0"></label><button class="pri" id="b_maps">Compute maps</button><span id="st_maps" class="note"></span></div>
+ <div class="maps"><canvas id="cv_m_RSS-only"></canvas><canvas id="cv_m_JML-only"></canvas><canvas id="cv_m_KNN"></canvas><canvas id="cv_m_RF"></canvas><canvas id="cv_m_SVM"></canvas></div><div id="tab_maps"></div></div>
+</section>
+
+<section class="tab" id="t5" hidden>
+ <div class="card"><h3>Reliability classification — is the JML-only fix within the threshold?</h3><p class="note" id="cls_info">Train the models in tab ④ first.</p>
+ <canvas id="cv_f9"></canvas><h3>Table II</h3><div id="tab_t2"></div><p class="note" id="cls_sum"></p>
+ <h3>Fig 10 — Confusion matrices</h3><div class="cms" id="cms"></div></div>
+</section>
+
+<section class="tab" id="t6" hidden>
+ <div class="card"><h3>Fig 11 — Training / prediction time (this browser)</h3>
+ <div class="bar kv"><label>Largest N<select id="tmax"><option>1000</option><option>2000</option><option selected>5000</option><option>10000</option><option>20000</option></select> <span class="mut">(10000 ≈ minutes)</span></label><label>Runs (median)<input type="number" id="truns" value="1" min="1" max="5"></label><label><input type="checkbox" id="tlog" checked>log y</label><button class="pri" id="b_time">Run timing</button><span id="st_timing" class="note"></span></div>
+ <div class="row"><canvas id="cv_t1"></canvas><canvas id="cv_t2"></canvas></div>
+ <p class="mut">Absolute times depend on your browser and CPU (the paper used single-thread scikit-learn). Expected trends: KNN training ≈ 0, RF training ~ linear and prediction ≈ flat, SVM training super-linear and prediction growing with N. Re-trains the real models on subsets of the tab ④ dataset.</p></div>
+</section>
+
+<section class="tab" id="t7" hidden>
+ <div class="card"><h3>Reported values vs this app</h3><p class="mut">Meaningful at the “Paper” preset with default parameters and after running the corresponding blocks. Values are stochastic; test set of 300 samples is small.</p><div id="tab_paper"></div></div>
+</section>
+
+<section class="tab" id="t8" hidden>
+ <div class="card"><h3>Model and assumptions</h3>
+<p><b>Channel.</b> LOS Lambertian, normalised gain g<sub>i</sub> = (H/d<sub>i</sub>)<sup>m+3</sup>, m = −ln2/ln cosΦ½, PD facing up, FOV cut-off applied. SNR = 1/σ² for a receiver directly below an LED (g = 1).</p>
+<p><b>SC-IM-NOMA frame.</b> Each LED activates one of N<sub>SC</sub> subcarriers (index bits) carrying s = √α<sub>s</sub> q<sub>s</sub> + √α<sub>w</sub> q<sub>w</sub> (two 4-QAM layers → 16 points; 64 hypotheses for N<sub>SC</sub>=4). The receiver sees y = g s e<sub>n</sub> + w, w ~ CN(0, σ²I). Pilots: known unit symbols.</p>
+<p><b>Estimators.</b> RSS-only: LS on pilots. SIC-aided: Q rounds of decision-directed LS (index = strongest subcarrier, SIC thresholds). JML-aided: same refinement but each symbol is weighted by the posterior of all index/symbol hypotheses (EM iteration for the ML gain).</p>
+<p><b>Positioning.</b> d<sub>i</sub> = H ĝ<sub>i</sub><sup>−1/(m+3)</sup>, horizontal range √(d²−H²), weighted non-linear least squares (weights ĝ<sup>e</sup>), batch Levenberg–Marquardt from 10 starting points; lowest-cost solution kept and clipped to the room.</p>
+<p><b>ML stage.</b> Standardised features. KNN (distance-weighted regression, k-vote classification), random forest (histogram trees, bootstrap, mtry=F/2 for regression, balanced weights for classification), and an <b>exact kernel SVM</b>: a libsvm-style SMO solver (second-order working-set selection, LRU kernel cache) for ε-SVR (one model per coordinate, like MultiOutputRegressor) and C-SVC with balanced class weights, RBF kernel with γ = 1/(n_features·var) = 1/F on standardised features (scikit-learn's ‘scale’). The random forest uses bootstrap sampling and 255-quantile-bin split search (all features for regression, √F for classification, balanced weights), i.e. near-exact scikit-learn behaviour.</p>
+<p><b>Differences from the paper's set-up.</b> Details left open by the paper (per-LED separation of data symbols, trilateration weights/initialisation, BER by Monte-Carlo instead of the union bound) were chosen as above. ML settings default to Table I (10 000 training / 300 test samples). Training runs on your CPU in the browser: ≈1 min for the full default; reduce <i>Training samples</i> for quick experiments (SVM cost grows super-linearly).</p>
+<p><b>Building your own scenarios.</b> Pick a preset or edit the room, LED list (add/remove LEDs), optics, N<sub>SC</sub>, power split, frame size, SNR range, and ML hyper-parameters; <i>Save scenario</i> exports everything as JSON and <i>Load</i> restores it. Results can be exported as CSV.</p></div>
+</section>
+</main></div>
+<script>/* ======================================================================
+   SC-IM-NOMA VLC positioning — simulation core (no DOM access)
+   ====================================================================== */
+'use strict';
+
+// ---------------------------------------------------------------- RNG
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+class RNG {
+  constructor(seed) { this.u = mulberry32(seed >>> 0); this.spare = null; }
+  rand() { return this.u(); }
+  int(n) { return Math.floor(this.u() * n); }
+  gauss() {
+    if (this.spare !== null) { const s = this.spare; this.spare = null; return s; }
+    const u = this.u() || 1e-12, v = this.u();
+    const r = Math.sqrt(-2 * Math.log(u));
+    this.spare = r * Math.sin(2 * Math.PI * v);
+    return r * Math.cos(2 * Math.PI * v);
+  }
+}
+
+// ---------------------------------------------------------------- configuration
+const EPS_G = 1e-3;
+
+function prepCfg(raw) {
+  const c = Object.assign({}, raw);
+  c.L = c.leds.length;
+  c.H = c.room[2] - c.rxH;
+  c.m = -Math.log(2) / Math.log(Math.cos(c.semi * Math.PI / 180));
+  c.fovRad = c.fov * Math.PI / 180;
+  c.K = c.nSC * 16;
+  c.nb = Math.round(Math.log2(c.nSC));
+  c.cst = constellation(c.alphaS);
+  return c;
+}
+
+function constellation(alphaS) {
+  const q = [], sr = new Float64Array(16), si = new Float64Array(16), s2 = new Float64Array(16);
+  for (let bi = 0; bi < 2; bi++) for (let bq = 0; bq < 2; bq++)
+    q.push([(1 - 2 * bi) / Math.SQRT2, (1 - 2 * bq) / Math.SQRT2]);
+  const a = Math.sqrt(alphaS), b = Math.sqrt(1 - alphaS);
+  for (let js = 0; js < 4; js++) for (let jw = 0; jw < 4; jw++) {
+    const k = 4 * js + jw;
+    sr[k] = a * q[js][0] + b * q[jw][0];
+    si[k] = a * q[js][1] + b * q[jw][1];
+    s2[k] = sr[k] * sr[k] + si[k] * si[k];
+  }
+  return { sr, si, s2, a: Math.sqrt(alphaS / 2), b: Math.sqrt((1 - alphaS) / 2) };
+}
+
+// ---------------------------------------------------------------- channel
+function gains(c, x, y, out) {
+  out = out || new Float64Array(c.L);
+  for (let i = 0; i < c.L; i++) {
+    const dx = x - c.leds[i][0], dy = y - c.leds[i][1];
+    const d = Math.sqrt(dx * dx + dy * dy + c.H * c.H);
+    const psi = Math.acos(Math.min(1, c.H / d));
+    out[i] = psi <= c.fovRad ? Math.pow(c.H / d, c.m + 3) : 0;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- gain estimation
+function sicSym(zr, zi, a, b, o) {
+  let sg = zr >= 0 ? 1 : -1, rs = zr - sg * a, sw = rs >= 0 ? 1 : -1;
+  o[0] = sg * a + sw * b;
+  sg = zi >= 0 ? 1 : -1; rs = zi - sg * a; sw = rs >= 0 ? 1 : -1;
+  o[1] = sg * a + sw * b;
+}
+
+const _buf = {};
+function buf(name, n) {
+  if (!_buf[name] || _buf[name].length < n) _buf[name] = new Float64Array(n);
+  return _buf[name];
+}
+
+/** One frame (pilots + data of all LEDs).  All estimators share the same noise realisation. */
+function estimateFrame(c, g, snrDb, rng, want) {
+  const L = c.L, NSC = c.nSC, Nd = c.nD, Np = c.nP, Q = c.Q, K = c.K;
+  const sig2 = Math.pow(10, -snrDb / 10), sd = Math.sqrt(sig2 / 2);
+  const { sr, si, s2, a, b } = c.cst;
+  const out = { rss: new Float64Array(L), sic: new Float64Array(L), jml: new Float64Array(L),
+                st: { sicI: 0, jmlI: 0, n: 0 } };
+  const yre = buf('yre', Nd * NSC), yim = buf('yim', Nd * NSC);
+  const R = buf('R', Nd * K), P = buf('P', K);
+  const idx = new Int32Array(Nd), sym = new Int32Array(Nd), ih = new Int32Array(Nd);
+  const ynr = buf('ynr', Nd), yni = buf('yni', Nd);
+  const o2 = [0, 0];
+  for (let i = 0; i < L; i++) {
+    const gi = g[i];
+    let sumP = 0;
+    for (let p = 0; p < Np; p++) sumP += gi + sd * rng.gauss();
+    const g0 = Np > 0 ? sumP / Np : EPS_G;
+    out.rss[i] = Math.max(g0, 1e-6);
+    if (!(want.sic || want.jml) || Nd === 0) { out.sic[i] = out.jml[i] = out.rss[i]; continue; }
+    for (let d = 0; d < Nd; d++) {
+      idx[d] = rng.int(NSC); sym[d] = rng.int(16);
+      for (let n = 0; n < NSC; n++) { yre[d * NSC + n] = sd * rng.gauss(); yim[d * NSC + n] = sd * rng.gauss(); }
+      yre[d * NSC + idx[d]] += gi * sr[sym[d]]; yim[d * NSC + idx[d]] += gi * si[sym[d]];
+    }
+    if (want.sic) {
+      let gh = Math.max(g0, EPS_G);
+      for (let d = 0; d < Nd; d++) {
+        let best = -1, bn = 0;
+        for (let n = 0; n < NSC; n++) {
+          const m2 = yre[d * NSC + n] ** 2 + yim[d * NSC + n] ** 2;
+          if (m2 > best) { best = m2; bn = n; }
+        }
+        ih[d] = bn; ynr[d] = yre[d * NSC + bn]; yni[d] = yim[d * NSC + bn];
+      }
+      for (let q = 0; q < Q; q++) {
+        let corr = 0, den = Np;
+        for (let d = 0; d < Nd; d++) {
+          sicSym(ynr[d] / gh, yni[d] / gh, a, b, o2);
+          corr += o2[0] * ynr[d] + o2[1] * yni[d]; den += o2[0] * o2[0] + o2[1] * o2[1];
+        }
+        gh = Math.max((sumP + corr) / den, EPS_G);
+      }
+      out.sic[i] = gh;
+      for (let d = 0; d < Nd; d++) if (ih[d] !== idx[d]) out.st.sicI++;
+    }
+    if (want.jml) {
+      let gh = Math.max(g0, EPS_G);
+      for (let d = 0; d < Nd; d++) for (let n = 0; n < NSC; n++) {
+        const yr = yre[d * NSC + n], yi = yim[d * NSC + n], base = (d * NSC + n) * 16;
+        for (let k = 0; k < 16; k++) R[base + k] = yr * sr[k] + yi * si[k];
+      }
+      for (let q = 0; q < Q; q++) {
+        const A = 2 * gh / sig2, B = gh * gh / sig2;
+        let corr = 0, den = Np;
+        for (let d = 0; d < Nd; d++) {
+          const o = d * K;
+          let mx = -Infinity;
+          for (let n = 0; n < NSC; n++) for (let k = 0; k < 16; k++) {
+            const v = A * R[o + n * 16 + k] - B * s2[k];
+            P[n * 16 + k] = v; if (v > mx) mx = v;
+          }
+          let Z = 0;
+          for (let j = 0; j < K; j++) { P[j] = Math.exp(P[j] - mx); Z += P[j]; }
+          let cs = 0, ds = 0;
+          for (let n = 0; n < NSC; n++) for (let k = 0; k < 16; k++) {
+            const pj = P[n * 16 + k]; cs += pj * R[o + n * 16 + k]; ds += pj * s2[k];
+          }
+          corr += cs / Z; den += ds / Z;
+        }
+        gh = Math.max((sumP + corr) / den, EPS_G);
+      }
+      out.jml[i] = gh;
+      const A = 2 * gh / sig2, B = gh * gh / sig2;
+      for (let d = 0; d < Nd; d++) {
+        let best = -Infinity, bn = 0;
+        for (let n = 0; n < NSC; n++) for (let k = 0; k < 16; k++) {
+          const v = A * R[d * K + n * 16 + k] - B * s2[k];
+          if (v > best) { best = v; bn = n; }
+        }
+        if (bn !== idx[d]) out.st.jmlI++;
+      }
+    }
+    out.st.n += Nd;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- trilateration
+function trilaterate(c, gh, outXY) {
+  const L = c.L, H = c.H, m = c.m;
+  const r = new Float64Array(L), w = new Float64Array(L), A = c.leds;
+  let wmax = 0;
+  for (let i = 0; i < L; i++) {
+    const g = Math.max(gh[i], 1e-6), d = H * Math.pow(g, -1 / (m + 3));
+    r[i] = Math.sqrt(Math.max(d * d - H * H, 0));
+    w[i] = Math.pow(g, c.wExp); if (w[i] > wmax) wmax = w[i];
+  }
+  let sw = 0, cx = 0, cy = 0;
+  for (let i = 0; i < L; i++) { w[i] /= wmax; sw += w[i]; cx += w[i] * A[i][0]; cy += w[i] * A[i][1]; }
+  const starts = [[cx / sw, cy / sw]];
+  const ng = 3;
+  for (let a = 0; a < ng; a++) for (let b = 0; b < ng; b++)
+    starts.push([(a + .5) / ng * c.room[0], (b + .5) / ng * c.room[1]]);
+  const cost = (px, py) => {
+    let s = 0;
+    for (let i = 0; i < L; i++) { const d = Math.hypot(px - A[i][0], py - A[i][1]); s += (w[i] * (d - r[i])) ** 2; }
+    return s;
+  };
+  let bestC = Infinity, bx = 0, by = 0;
+  for (const st of starts) {
+    let px = st[0], py = st[1], lam = 1e-2, cc = cost(px, py);
+    for (let it = 0; it < 25; it++) {
+      let a11 = 0, a12 = 0, a22 = 0, g1 = 0, g2 = 0;
+      for (let i = 0; i < L; i++) {
+        const dx = px - A[i][0], dy = py - A[i][1], d = Math.max(Math.hypot(dx, dy), 1e-6);
+        const f = w[i] * (d - r[i]), jx = w[i] * dx / d, jy = w[i] * dy / d;
+        a11 += jx * jx; a12 += jx * jy; a22 += jy * jy; g1 += jx * f; g2 += jy * f;
+      }
+      const m11 = a11 + lam * (a11 + 1e-9), m22 = a22 + lam * (a22 + 1e-9), det = m11 * m22 - a12 * a12;
+      if (Math.abs(det) < 1e-18) break;
+      const sx = -(m22 * g1 - a12 * g2) / det, sy = -(-a12 * g1 + m11 * g2) / det;
+      const nc = cost(px + sx, py + sy);
+      if (nc < cc) { px += sx; py += sy; cc = nc; lam *= 0.3; } else lam *= 5;
+    }
+    if (cc < bestC) { bestC = cc; bx = px; by = py; }
+  }
+  outXY[0] = Math.min(Math.max(bx, 0), c.room[0]);
+  outXY[1] = Math.min(Math.max(by, 0), c.room[1]);
+  return outXY;
+}
+
+// ---------------------------------------------------------------- Monte-Carlo experiments
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+/** Fig. 3: mean error vs SNR.  cb(progress 0..1) optional. */
+async function expPositioningVsSNR(c, snrs, trials, seed, cb, cancel) {
+  const rng = new RNG(seed), res = [];
+  const g = new Float64Array(c.L), xy = [0, 0];
+  for (let si = 0; si < snrs.length; si++) {
+    const snr = snrs[si], e = { rss: [], sic: [], jml: [] };
+    let sicI = 0, jmlI = 0, n = 0;
+    for (let t = 0; t < trials; t++) {
+      const x = rng.rand() * c.room[0], y = rng.rand() * c.room[1];
+      gains(c, x, y, g);
+      const est = estimateFrame(c, g, snr, rng, { sic: true, jml: true });
+      for (const k of ['rss', 'sic', 'jml']) { trilaterate(c, est[k], xy); e[k].push(Math.hypot(xy[0] - x, xy[1] - y)); }
+      sicI += est.st.sicI; jmlI += est.st.jmlI; n += est.st.n;
+      if (t % 100 === 99) { if (cancel && cancel()) return null; if (cb) cb((si + t / trials) / snrs.length); await tick(); }
+    }
+    const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+    res.push({ snr, rss: mean(e.rss), sic: mean(e.sic), jml: mean(e.jml),
+               med: { rss: median(e.rss), sic: median(e.sic), jml: median(e.jml) },
+               sicIdx: sicI / Math.max(n, 1), jmlIdx: jmlI / Math.max(n, 1) });
+  }
+  if (cb) cb(1);
+  return res;
+}
+
+async function expBaselineErrors(c, snr, n, seed, cb, cancel) {
+  const rng = new RNG(seed), g = new Float64Array(c.L), xy = [0, 0];
+  const out = { rss: [], jml: [] };
+  for (let t = 0; t < n; t++) {
+    const x = rng.rand() * c.room[0], y = rng.rand() * c.room[1];
+    gains(c, x, y, g);
+    const est = estimateFrame(c, g, snr, rng, { sic: false, jml: true });
+    trilaterate(c, est.rss, xy); out.rss.push(Math.hypot(xy[0] - x, xy[1] - y));
+    trilaterate(c, est.jml, xy); out.jml.push(Math.hypot(xy[0] - x, xy[1] - y));
+    if (t % 100 === 99) { if (cancel && cancel()) return null; if (cb) cb(t / n); await tick(); }
+  }
+  return out;
+}
+
+/** Dataset for the ML stage. If Pgiven is supplied (array of [x,y]) those positions are used. */
+async function makeDataset(c, n, snr, rng, withBase, Pgiven, cb, cancel) {
+  const F = c.L + 2;
+  const X = new Float64Array(n * F), P = new Float64Array(n * 2), PJ = new Float64Array(n * 2);
+  const PR = withBase ? new Float64Array(n * 2) : null;
+  const g = new Float64Array(c.L), xy = [0, 0];
+  for (let t = 0; t < n; t++) {
+    const x = Pgiven ? Pgiven[t][0] : rng.rand() * c.room[0];
+    const y = Pgiven ? Pgiven[t][1] : rng.rand() * c.room[1];
+    gains(c, x, y, g);
+    const est = estimateFrame(c, g, snr, rng, { sic: false, jml: true });
+    trilaterate(c, est.jml, xy);
+    for (let i = 0; i < c.L; i++) X[t * F + i] = est.jml[i];
+    X[t * F + c.L] = xy[0]; X[t * F + c.L + 1] = xy[1];
+    P[2 * t] = x; P[2 * t + 1] = y; PJ[2 * t] = xy[0]; PJ[2 * t + 1] = xy[1];
+    if (withBase) { trilaterate(c, est.rss, xy); PR[2 * t] = xy[0]; PR[2 * t + 1] = xy[1]; }
+    if (t % 200 === 199) { if (cancel && cancel()) return null; if (cb) cb(t / n); await tick(); }
+  }
+  return { n, F, X, P, PJ, PR };
+}
+
+function errsOf(Pa, Pb, n) {
+  const e = new Float64Array(n);
+  for (let i = 0; i < n; i++) e[i] = Math.hypot(Pa[2 * i] - Pb[2 * i], Pa[2 * i + 1] - Pb[2 * i + 1]);
+  return e;
+}
+
+// ---------------------------------------------------------------- link-level BER (Fig. 2)
+function berLink(c, ux, uy, led, aStrong, ownStrong, snr, nSym, det, rng) {
+  const cst = constellation(aStrong), { sr, si, s2, a } = cst;
+  const g = gains(c, ux, uy)[led], sig2 = Math.pow(10, -snr / 10), sd = Math.sqrt(sig2 / 2);
+  const NSC = c.nSC, nb = c.nb;
+  const yr = new Float64Array(NSC), yi = new Float64Array(NSC);
+  let errs = 0;
+  for (let t = 0; t < nSym; t++) {
+    const idx = rng.int(NSC), sym = rng.int(16);
+    for (let n = 0; n < NSC; n++) { yr[n] = sd * rng.gauss(); yi[n] = sd * rng.gauss(); }
+    yr[idx] += g * sr[sym]; yi[idx] += g * si[sym];
+    let nh, kh;
+    if (det === 'jml') {
+      let best = -Infinity, cnt = 0; nh = 0; kh = 0;
+      for (let n = 0; n < NSC; n++) for (let k = 0; k < 16; k++) {
+        const v = 2 * g * (yr[n] * sr[k] + yi[n] * si[k]) - g * g * s2[k];
+        if (v > best + 1e-12) { best = v; nh = n; kh = k; cnt = 1; }
+        else if (v > best - 1e-12) { cnt++; if (rng.rand() < 1 / cnt) { nh = n; kh = k; } }
+      }
+    } else {
+      let best = -1; nh = 0;
+      for (let n = 0; n < NSC; n++) { const m2 = yr[n] ** 2 + yi[n] ** 2; if (m2 > best) { best = m2; nh = n; } }
+      const gg = Math.max(g, 1e-9), z = [yr[nh] / gg + 1e-12 * rng.gauss(), yi[nh] / gg + 1e-12 * rng.gauss()];
+      let js = 0, jw = 0;
+      for (let q = 0; q < 2; q++) {
+        const sg = z[q] >= 0, rs = z[q] - (sg ? a : -a), sw = rs >= 0;
+        js = js * 2 + (sg ? 0 : 1); jw = jw * 2 + (sw ? 0 : 1);
+      }
+      kh = 4 * js + jw;
+    }
+    for (let b = 0; b < nb; b++) if (((idx >> b) & 1) !== ((nh >> b) & 1)) errs++;
+    const ot = ownStrong ? sym >> 2 : sym & 3, oh = ownStrong ? kh >> 2 : kh & 3;
+    errs += ((ot >> 1) !== (oh >> 1)) + ((ot & 1) !== (oh & 1));
+  }
+  return errs / (nSym * (nb + 2));
+}
+
+// ---------------------------------------------------------------- statistics helpers
+function median(a) { return quantile(a, 0.5); }
+function quantile(a, q) {
+  const s = Float64Array.from(a).sort(); if (!s.length) return NaN;
+  const p = (s.length - 1) * q, lo = Math.floor(p), hi = Math.ceil(p);
+  return s[lo] + (s[hi] - s[lo]) * (p - lo);
+}
+function mean(a) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s / a.length; }
+function std(a) { const m = mean(a); let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - m) ** 2; return Math.sqrt(s / a.length); }
+function kde(a, xs) {
+  const n = a.length, sd = std(a), iqr = quantile(a, .75) - quantile(a, .25);
+  const h = 0.9 * Math.min(sd, iqr / 1.34 || sd) * Math.pow(n, -0.2) || 0.05;
+  const out = new Float64Array(xs.length), k = 1 / (n * h * Math.sqrt(2 * Math.PI));
+  for (let j = 0; j < xs.length; j++) {
+    let s = 0; for (let i = 0; i < n; i++) { const u = (xs[j] - a[i]) / h; if (u > -5 && u < 5) s += Math.exp(-0.5 * u * u); }
+    out[j] = s * k;
+  }
+  return out;
+}
+
+// ======================================================================
+//  Machine-learning models
+// ======================================================================
+function standardizer(X, n, F) {
+  const mu = new Float64Array(F), sd = new Float64Array(F);
+  for (let j = 0; j < F; j++) {
+    let s = 0; for (let i = 0; i < n; i++) s += X[i * F + j]; mu[j] = s / n;
+    let v = 0; for (let i = 0; i < n; i++) v += (X[i * F + j] - mu[j]) ** 2; sd[j] = Math.sqrt(v / n) || 1;
+  }
+  return { mu, sd, F, apply(X2, n2) {
+    const o = new Float64Array(n2 * F);
+    for (let i = 0; i < n2; i++) for (let j = 0; j < F; j++) o[i * F + j] = (X2[i * F + j] - mu[j]) / sd[j];
+    return o; } };
+}
+
+// ---- KNN ------------------------------------------------------------
+class KNN {
+  constructor(k, weighted) { this.k = k; this.weighted = weighted; }
+  fit(X, n, F, Y, T) { this.X = X; this.n = n; this.F = F; this.Y = Y; this.T = T; return this; }
+  predict(Xq, nq) {
+    const { X, n, F, Y, T, k } = this, out = new Float64Array(nq * T);
+    const bd = new Float64Array(k), bi = new Int32Array(k);
+    for (let q = 0; q < nq; q++) {
+      bd.fill(Infinity); let worst = Infinity, wi = 0;
+      for (let i = 0; i < n; i++) {
+        let d = 0;
+        for (let j = 0; j < F; j++) { const t = X[i * F + j] - Xq[q * F + j]; d += t * t; if (d >= worst) break; }
+        if (d < worst) {
+          bd[wi] = d; bi[wi] = i; worst = -1;
+          for (let u = 0; u < k; u++) if (bd[u] > worst) { worst = bd[u]; wi = u; }
+        }
+      }
+      let ws = 0; const acc = new Float64Array(T);
+      for (let u = 0; u < k; u++) {
+        if (!isFinite(bd[u])) continue;
+        const w = this.weighted ? 1 / (Math.sqrt(bd[u]) + 1e-9) : 1; ws += w;
+        for (let t = 0; t < T; t++) acc[t] += w * Y[bi[u] * T + t];
+      }
+      for (let t = 0; t < T; t++) out[q * T + t] = acc[t] / ws;
+    }
+    return out;
+  }
+}
+
+// ---- Random forest (histogram trees; regression on T targets, also used for classification) ----
+class Forest {
+  constructor(opt) { this.nTrees = opt.trees; this.minLeaf = opt.leaf; this.maxDepth = opt.depth || 40;
+                     this.mtry = opt.mtry; this.seed = opt.seed || 1; this.NB = 255; }
+  async fit(X, n, F, Y, T, W, cb, cancel) {
+    const NB = this.NB; this.F = F; this.T = T;
+    // quantile bin edges
+    this.edges = [];
+    this.B = new Uint8Array(n * F);
+    for (let j = 0; j < F; j++) {
+      const col = new Float64Array(n); for (let i = 0; i < n; i++) col[i] = X[i * F + j];
+      const s = Float64Array.from(col).sort(); const ed = [];
+      for (let b = 1; b < NB; b++) { const v = s[Math.floor(b * n / NB)]; if (!ed.length || v > ed[ed.length - 1]) ed.push(v); }
+      this.edges.push(Float64Array.from(ed));
+      for (let i = 0; i < n; i++) { let b = 0; const v = col[i]; while (b < ed.length && v > ed[b]) b++; this.B[i * F + j] = b; }
+    }
+    this.Y = Y; this.W = W; this.n = n;
+    const rng = new RNG(this.seed); this.trees = [];
+    for (let t = 0; t < this.nTrees; t++) {
+      this.trees.push(this._grow(rng));
+      if (t % 4 === 3) { if (cb) cb((t + 1) / this.nTrees, `tree ${t + 1}/${this.nTrees}`); if (cancel && cancel()) throw new Error('cancelled'); await tick(); }
+    }
+    this.B = null; return this;
+  }
+  _grow(rng) {
+    const { n, F, T, NB, Y, W, B } = this, minLeaf = this.minLeaf;
+    const idx = new Int32Array(n); for (let i = 0; i < n; i++) idx[i] = rng.int(n);
+    const feat = [], thr = [], left = [], right = [], val = [];
+    const mtry = Math.min(F, this.mtry || F);
+    const cnt = new Float64Array(NB), hw = new Float64Array(NB), hs = new Float64Array(NB * T), tot = new Float64Array(T);
+    const featIdx = Array.from({ length: F }, (_, i) => i);
+    const self = this;
+    function node(lo, hi, depth) {
+      const id = feat.length; feat.push(-1); thr.push(0); left.push(-1); right.push(-1); val.push(null);
+      let Wt = 0; tot.fill(0);
+      for (let u = lo; u < hi; u++) { const i = idx[u], w = W[i]; Wt += w; for (let t = 0; t < T; t++) tot[t] += w * Y[i * T + t]; }
+      const mk = () => { const v = new Float64Array(T); for (let t = 0; t < T; t++) v[t] = tot[t] / Wt; val[id] = v; };
+      if (hi - lo < 2 * minLeaf || depth >= self.maxDepth) { mk(); return id; }
+      let base = 0; for (let t = 0; t < T; t++) base += tot[t] * tot[t] / Wt;
+      // random feature subset
+      for (let j = F - 1; j > 0; j--) { const r = rng.int(j + 1); const tmp = featIdx[j]; featIdx[j] = featIdx[r]; featIdx[r] = tmp; }
+      let bestG = 1e-12 * Math.max(base, 1), bf = -1, bb = -1;
+      const totc = tot.slice();
+      for (let fi = 0; fi < mtry; fi++) {
+        const f = featIdx[fi]; cnt.fill(0); hw.fill(0); hs.fill(0);
+        for (let u = lo; u < hi; u++) {
+          const i = idx[u], b = B[i * F + f], w = W[i];
+          cnt[b]++; hw[b] += w; for (let t = 0; t < T; t++) hs[b * T + t] += w * Y[i * T + t];
+        }
+        let cl = 0, wl = 0; const sl = new Float64Array(T);
+        for (let b = 0; b < self.edges[f].length; b++) {
+          cl += cnt[b]; wl += hw[b]; for (let t = 0; t < T; t++) sl[t] += hs[b * T + t];
+          const cr = hi - lo - cl;
+          if (cl < minLeaf || cr < minLeaf || wl <= 0 || Wt - wl <= 0) continue;
+          let gsum = 0; for (let t = 0; t < T; t++) gsum += sl[t] * sl[t] / wl + (totc[t] - sl[t]) ** 2 / (Wt - wl);
+          const gg = gsum - base;
+          if (gg > bestG) { bestG = gg; bf = f; bb = b; }
+        }
+      }
+      if (bf < 0) { mk(); return id; }
+      let i0 = lo, i1 = hi - 1;
+      while (i0 <= i1) {
+        if (B[idx[i0] * F + bf] <= bb) i0++; else { const t = idx[i0]; idx[i0] = idx[i1]; idx[i1] = t; i1--; }
+      }
+      feat[id] = bf; thr[id] = self.edges[bf][bb];
+      left[id] = node(lo, i0, depth + 1); right[id] = node(i0, hi, depth + 1);
+      return id;
+    }
+    node(0, n, 0);
+    return { feat, thr, left, right, val };
+  }
+  predict(Xq, nq) {
+    const { F, T } = this, out = new Float64Array(nq * T);
+    for (let q = 0; q < nq; q++) {
+      for (const tr of this.trees) {
+        let id = 0;
+        while (tr.feat[id] >= 0) id = Xq[q * F + tr.feat[id]] <= tr.thr[id] ? tr.left[id] : tr.right[id];
+        const v = tr.val[id]; for (let t = 0; t < T; t++) out[q * T + t] += v[t];
+      }
+      for (let t = 0; t < T; t++) out[q * T + t] /= this.trees.length;
+    }
+    return out;
+  }
+}
+
+// ---- Exact kernel SVM: libsvm-style SMO (2nd-order working-set selection), RBF kernel ----
+class KCache {
+  constructor(X, n, F, gamma, mb) {
+    this.X = X; this.n = n; this.F = F; this.g = gamma;
+    this.max = Math.max(4, Math.floor(mb * 1e6 / (4 * n))); this.map = new Map();
+  }
+  row(i) {
+    let r = this.map.get(i);
+    if (r) { this.map.delete(i); this.map.set(i, r); return r; }
+    if (this.map.size >= this.max) { const k = this.map.keys().next().value; r = this.map.get(k); this.map.delete(k); } else r = new Float32Array(this.n);
+    const { X, n, F, g } = this, o = i * F;
+    for (let j = 0; j < n; j++) {
+      let d = 0, p = j * F;
+      for (let f = 0; f < F; f++) { const t = X[o + f] - X[p + f]; d += t * t; }
+      r[j] = Math.exp(-g * d);
+    }
+    this.map.set(i, r); return r;
+  }
+}
+
+/** Generic libsvm Solver.  prob: {l, y(Int8), p, C(Float64 per variable), fillQ(i,out)}.  Returns {alpha, rho, iter, gap}. */
+async function smoSolve(prob, opt, cb, cancel) {
+  const { l, y, p, C } = prob, eps = opt.tol || 1e-3, maxIter = opt.maxIter || 400000, TAU = 1e-12;
+  const alpha = new Float64Array(l), G = Float64Array.from(p), Qi = new Float64Array(l), Qj = new Float64Array(l);
+  let iter = 0, gap0 = 0, gap = 0;
+  while (iter < maxIter) {
+    // ---- working set selection (second order)
+    let Gmax = -Infinity, Gmax2 = -Infinity, i = -1;
+    for (let t = 0; t < l; t++) {
+      if (y[t] === 1) { if (alpha[t] < C[t] && -G[t] >= Gmax) { Gmax = -G[t]; i = t; } }
+      else if (alpha[t] > 0 && G[t] >= Gmax) { Gmax = G[t]; i = t; }
+    }
+    if (i < 0) break;
+    prob.fillQ(i, Qi);
+    let j = -1, best = Infinity;
+    for (let t = 0; t < l; t++) {
+      if (y[t] === 1) {
+        if (alpha[t] > 0) {
+          const gd = Gmax + G[t]; if (G[t] >= Gmax2) Gmax2 = G[t];
+          if (gd > 0) { let q = 2 - 2 * y[i] * Qi[t]; if (q <= 0) q = TAU; const od = -(gd * gd) / q; if (od <= best) { j = t; best = od; } }
+        }
+      } else if (alpha[t] < C[t]) {
+        const gd = Gmax - G[t]; if (-G[t] >= Gmax2) Gmax2 = -G[t];
+        if (gd > 0) { let q = 2 + 2 * y[i] * Qi[t]; if (q <= 0) q = TAU; const od = -(gd * gd) / q; if (od <= best) { j = t; best = od; } }
+      }
+    }
+    gap = Gmax + Gmax2;
+    if (iter === 0) gap0 = Math.max(gap, 1e-9);
+    if (gap < eps || j < 0) break;
+    prob.fillQ(j, Qj);
+    const Ci = C[i], Cj = C[j], oi = alpha[i], oj = alpha[j];
+    if (y[i] !== y[j]) {
+      let q = 2 + 2 * Qi[j]; if (q <= 0) q = TAU;
+      const delta = (-G[i] - G[j]) / q, diff = alpha[i] - alpha[j];
+      alpha[i] += delta; alpha[j] += delta;
+      if (diff > 0) { if (alpha[j] < 0) { alpha[j] = 0; alpha[i] = diff; } } else if (alpha[i] < 0) { alpha[i] = 0; alpha[j] = -diff; }
+      if (diff > Ci - Cj) { if (alpha[i] > Ci) { alpha[i] = Ci; alpha[j] = Ci - diff; } } else if (alpha[j] > Cj) { alpha[j] = Cj; alpha[i] = Cj + diff; }
+    } else {
+      let q = 2 - 2 * Qi[j]; if (q <= 0) q = TAU;
+      const delta = (G[i] - G[j]) / q, sum = alpha[i] + alpha[j];
+      alpha[i] -= delta; alpha[j] += delta;
+      if (sum > Ci) { if (alpha[i] > Ci) { alpha[i] = Ci; alpha[j] = sum - Ci; } } else if (alpha[j] < 0) { alpha[j] = 0; alpha[i] = sum; }
+      if (sum > Cj) { if (alpha[j] > Cj) { alpha[j] = Cj; alpha[i] = sum - Cj; } } else if (alpha[i] < 0) { alpha[i] = 0; alpha[j] = sum; }
+    }
+    const dai = alpha[i] - oi, daj = alpha[j] - oj;
+    for (let t = 0; t < l; t++) G[t] += Qi[t] * dai + Qj[t] * daj;
+    iter++;
+    if (iter % 250 === 0) {
+      if (cancel && cancel()) throw new Error('cancelled');
+      if (cb) cb(Math.min(.99, Math.log(gap0 / Math.max(gap, eps)) / Math.log(gap0 / eps)), `SMO iter ${iter}, KKT gap ${gap.toPrecision(3)}`);
+      await tick();
+    }
+  }
+  // bias
+  let ub = Infinity, lb = -Infinity, sumFree = 0, nFree = 0;
+  for (let t = 0; t < l; t++) {
+    const yG = y[t] * G[t];
+    if (alpha[t] >= C[t]) { if (y[t] === -1) ub = Math.min(ub, yG); else lb = Math.max(lb, yG); }
+    else if (alpha[t] <= 0) { if (y[t] === 1) ub = Math.min(ub, yG); else lb = Math.max(lb, yG); }
+    else { nFree++; sumFree += yG; }
+  }
+  const rho = nFree > 0 ? sumFree / nFree : (ub + lb) / 2;
+  return { alpha, rho, iter, gap };
+}
+
+function compactSV(X, n, F, coef) {
+  const idx = []; for (let i = 0; i < n; i++) if (Math.abs(coef[i]) > 1e-12) idx.push(i);
+  const sv = new Float64Array(idx.length * F), c = new Float64Array(idx.length);
+  idx.forEach((i, k) => { c[k] = coef[i]; for (let f = 0; f < F; f++) sv[k * F + f] = X[i * F + f]; });
+  return { sv, c, nsv: idx.length };
+}
+function svmDecision(m, F, gamma, Xq, nq) {
+  const out = new Float64Array(nq), { sv, c, nsv } = m;
+  for (let q = 0; q < nq; q++) {
+    let s = -m.rho; const o = q * F;
+    for (let k = 0; k < nsv; k++) { let d = 0, p = k * F; for (let f = 0; f < F; f++) { const t = sv[p + f] - Xq[o + f]; d += t * t; } s += c[k] * Math.exp(-gamma * d); }
+    out[q] = s;
+  }
+  return out;
+}
+
+/** epsilon-SVR (RBF), one model per target column (like MultiOutputRegressor(SVR)). */
+class SVR {
+  constructor(o) { this.C = o.C; this.eps = o.eps; this.cacheMB = o.cacheMB || 120; this.tol = o.tol || 1e-3; }
+  async fit(X, n, F, Y, T, W, cb, cancel) {
+    this.F = F; this.T = T; this.gamma = 1 / F; this.models = [];
+    for (let t = 0; t < T; t++) {
+      const cache = new KCache(X, n, F, this.gamma, this.cacheMB), l = 2 * n;
+      const y = new Int8Array(l), p = new Float64Array(l), C = new Float64Array(l).fill(this.C);
+      for (let i = 0; i < n; i++) { const z = Y[i * T + t]; y[i] = 1; p[i] = this.eps - z; y[i + n] = -1; p[i + n] = this.eps + z; }
+      const fillQ = (i, out) => {
+        const ri = i < n ? i : i - n, K = cache.row(ri), si = i < n ? 1 : -1;
+        for (let k = 0; k < n; k++) { const v = si * K[k]; out[k] = v; out[k + n] = -v; }
+      };
+      const r = await smoSolve({ l, y, p, C, fillQ }, { tol: this.tol }, (f, m) => cb && cb((t + f) / T, `SVR target ${t + 1}/${T}: ${m}`), cancel);
+      const coef = new Float64Array(n); for (let i = 0; i < n; i++) coef[i] = r.alpha[i] - r.alpha[i + n];
+      const m = compactSV(X, n, F, coef); m.rho = r.rho; m.iter = r.iter; this.models.push(m);
+    }
+    return this;
+  }
+  predict(Xq, nq) {
+    const out = new Float64Array(nq * this.T);
+    this.models.forEach((m, t) => { const d = svmDecision(m, this.F, this.gamma, Xq, nq); for (let q = 0; q < nq; q++) out[q * this.T + t] = d[q]; });
+    return out;
+  }
+  get nSV() { return this.models.map(m => m.nsv); }
+}
+
+/** C-SVC (RBF, binary) with per-sample weights (class_weight='balanced' passes W). Returns decision values. */
+class SVC {
+  constructor(o) { this.C = o.C; this.cacheMB = o.cacheMB || 120; this.tol = o.tol || 1e-3; }
+  async fit(X, n, F, lab, W, cb, cancel) {
+    this.F = F; this.gamma = 1 / F;
+    const cache = new KCache(X, n, F, this.gamma, this.cacheMB);
+    const y = new Int8Array(n), p = new Float64Array(n).fill(-1), C = new Float64Array(n);
+    for (let i = 0; i < n; i++) { y[i] = lab[i] ? 1 : -1; C[i] = this.C * W[i]; }
+    const fillQ = (i, out) => { const K = cache.row(i), yi = y[i]; for (let k = 0; k < n; k++) out[k] = yi * y[k] * K[k]; };
+    const r = await smoSolve({ l: n, y, p, C, fillQ }, { tol: this.tol }, (f, m) => cb && cb(f, 'SVC: ' + m), cancel);
+    const coef = new Float64Array(n); for (let i = 0; i < n; i++) coef[i] = y[i] * r.alpha[i];
+    this.m = compactSV(X, n, F, coef); this.m.rho = r.rho; return this;
+  }
+  predict(Xq, nq) { return svmDecision(this.m, this.F, this.gamma, Xq, nq); }
+  get nSV() { return this.m.nsv; }
+}
+
+function balancedWeights(lab, n) {
+  let n1 = 0; for (let i = 0; i < n; i++) n1 += lab[i];
+  const n0 = n - n1, w = new Float64Array(n);
+  for (let i = 0; i < n; i++) w[i] = lab[i] ? n / (2 * Math.max(n1, 1)) : n / (2 * Math.max(n0, 1));
+  return w;
+}
+
+/** Train the 3 regressors + 3 classifiers exactly as in Table I.  mp = ML parameters. */
+async function trainAll(train, test, mp, cb, seed, cancel) {
+  const n = train.n, F = train.F, sc = standardizer(train.X, n, F);
+  const Xtr = sc.apply(train.X, n), Xte = sc.apply(test.X, test.n);
+  const eTr = errsOf(train.PJ, train.P, n), eTe = errsOf(test.PJ, test.P, test.n);
+  const labTr = new Float64Array(n), labTe = new Uint8Array(test.n);
+  for (let i = 0; i < n; i++) labTr[i] = eTr[i] <= mp.thr ? 1 : 0;
+  for (let i = 0; i < test.n; i++) labTe[i] = eTe[i] <= mp.thr ? 1 : 0;
+  const ones = new Float64Array(n).fill(1), wBal = balancedWeights(labTr, n);
+  const res = { sc, pred: {}, cls: {}, labTe, models: {}, cmodels: {}, info: {} };
+  const t0 = performance.now(), T = () => ((performance.now() - t0) / 1000).toFixed(1) + ' s';
+  const steps = [
+    ['KNN regressor', async sub => { const m = new KNN(mp.knnK, true).fit(Xtr, n, F, train.P, 2); res.models.KNN = m; res.pred.KNN = m.predict(Xte, test.n); }],
+    ['RF regressor', async sub => { const m = await new Forest({ trees: mp.rfTrees, leaf: mp.rfLeaf, mtry: F, seed }).fit(Xtr, n, F, train.P, 2, ones, sub, cancel); res.models.RF = m; res.pred.RF = m.predict(Xte, test.n); }],
+    ['SVM regressor (ε-SVR)', async sub => { const m = await new SVR({ C: mp.svmC, eps: mp.svmEps }).fit(Xtr, n, F, train.P, 2, ones, sub, cancel); res.models.SVM = m; res.pred.SVM = m.predict(Xte, test.n); res.info.svrSV = m.nSV; }],
+    ['KNN classifier', async sub => { const m = new KNN(mp.knnK, false).fit(Xtr, n, F, labTr, 1); res.cmodels.KNN = m; res.cls.KNN = Uint8Array.from(m.predict(Xte, test.n), v => v >= .5 ? 1 : 0); }],
+    ['RF classifier', async sub => { const m = await new Forest({ trees: mp.rfTrees, leaf: 1, mtry: Math.max(1, Math.floor(Math.sqrt(F))), seed }).fit(Xtr, n, F, labTr, 1, wBal, sub, cancel); res.cmodels.RF = m; res.cls.RF = Uint8Array.from(m.predict(Xte, test.n), v => v >= .5 ? 1 : 0); }],
+    ['SVM classifier (C-SVC)', async sub => { const m = await new SVC({ C: mp.svmC }).fit(Xtr, n, F, labTr, wBal, sub, cancel); res.cmodels.SVM = m; res.cls.SVM = Uint8Array.from(m.predict(Xte, test.n), v => v > 0 ? 1 : 0); res.info.svcSV = m.nSV; }],
+  ];
+  for (let k = 0; k < steps.length; k++) {
+    await steps[k][1]((f, t) => cb && cb((k + f) / steps.length, `${steps[k][0]} — ${t || ''}`));
+    if (cb) cb((k + 1) / steps.length, `${steps[k][0]} done (${T()})`); await tick();
+  }
+  return res;
+}
+
+function classMetrics(y, p) {
+  let tp = 0, tn = 0, fp = 0, fn = 0;
+  for (let i = 0; i < y.length; i++) {
+    if (y[i] && p[i]) tp++; else if (!y[i] && !p[i]) tn++; else if (!y[i] && p[i]) fp++; else fn++;
+  }
+  const acc = (tp + tn) / y.length, prec = tp / Math.max(tp + fp, 1), rec = tp / Math.max(tp + fn, 1);
+  const f1 = 2 * prec * rec / Math.max(prec + rec, 1e-12), spec = tn / Math.max(tn + fp, 1);
+  return { tp, tn, fp, fn, acc, prec, rec, f1, spec, bal: (rec + spec) / 2 };
+}
+
+if (typeof module !== 'undefined') module.exports = { RNG, prepCfg, gains, estimateFrame, trilaterate, expPositioningVsSNR,
+  makeDataset, errsOf, berLink, trainAll, classMetrics, KNN, Forest, SVR, SVC, mean, median, quantile, kde, constellation, expBaselineErrors };
+</script>
+<script>/* ======================================================================
+   UI layer
+   ====================================================================== */
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const COL = { 'RSS-only': '#7f7f7f', 'SIC-aided': '#d62728', 'JML-aided': '#1f77b4', 'JML-only': '#1f77b4', KNN: '#2ca02c', RF: '#ff7f0e', SVM: '#9467bd' };
+const PAL = ['#1f77b4', '#d62728', '#2ca02c', '#ff7f0e', '#9467bd', '#8c564b', '#17becf'];
+const f3 = v => (Number.isFinite(v) ? v.toFixed(3) : '—');
+
+// ------------------------------------------------------------------ parameter definitions
+const PARAMS = [
+  ['Room & receiver', [
+    ['roomX', 'Room X (m)', 5, 1, 40, .5], ['roomY', 'Room Y (m)', 5, 1, 40, .5], ['roomZ', 'Room Z / LED height (m)', 3, 1.5, 12, .25],
+    ['rxH', 'Receiver plane height (m)', .85, 0, 5, .05]]],
+  ['Optical channel', [
+    ['semi', 'LED semi-angle Φ½ (°)', 60, 15, 80, 1], ['area', 'PD area (m²)', 1e-4, 1e-6, 1e-2, 'any'], ['fov', 'PD field of view (°)', 90, 20, 90, 1]]],
+  ['SC-IM-NOMA transmission', [
+    ['nSC', 'Subcarriers N_SC (1 active)', 4, 2, 8, 'sel:2,4,8'], ['alphaS', 'Strong-layer power α_s', .8, .51, .99, .01],
+    ['nP', 'Pilots per LED', 4, 0, 32, 1], ['nD', 'Data symbols per LED', 32, 0, 128, 4], ['Q', 'Gain-refinement iterations Q', 4, 1, 12, 1],
+    ['wExp', 'Trilateration weight exponent', 1, 0, 2, .25]]],
+  ['Monte-Carlo & SNR', [
+    ['designSnr', 'Design SNR for ML / maps (dB)', 15, 0, 40, 1], ['snrLo', 'Sweep SNR from (dB)', 5, 0, 40, 5], ['snrHi', 'to (dB)', 35, 0, 45, 5],
+    ['snrStep', 'step (dB)', 5, 1, 10, 1], ['trials', 'Trials per SNR (Fig 3)', 1000, 50, 5000, 50], ['pdfTrials', 'Trials for PDFs (Fig 4)', 2000, 100, 10000, 100],
+    ['seed', 'Random seed', 1, 0, 999999, 1]]],
+  ['Machine learning', [
+    ['nTrain', 'Training samples', 10000, 200, 20000, 100], ['nTest', 'Test samples', 300, 50, 3000, 50], ['thr', 'Reliability threshold (m)', .5, .05, 2, .05],
+    ['knnK', 'KNN k', 5, 1, 25, 1], ['rfTrees', 'RF trees', 200, 5, 500, 5], ['rfLeaf', 'RF min leaf size', 2, 1, 20, 1],
+    ['svmC', 'SVM C', 10, .1, 1000, 'any'], ['svmEps', 'SVR ε', .05, .001, 1, 'any']]],
+];
+const PRESETS = {
+  paper: { name: 'Paper (Table I): 5×5×3 m, 4 LEDs', p: {}, leds: [[1, 1], [4, 1], [1, 4], [4, 4]] },
+  office: { name: 'Open office 8×6×3 m, 6 LEDs', p: { roomX: 8, roomY: 6, roomZ: 3, rxH: .85 }, leds: [[2, 1.5], [4, 1.5], [6, 1.5], [2, 4.5], [4, 4.5], [6, 4.5]] },
+  hall: { name: 'Hall 10×10×4 m, 9 LEDs (3×3), Φ½=45°', p: { roomX: 10, roomY: 10, roomZ: 4, rxH: 1, semi: 45 }, leds: [2.5, 5, 7.5].flatMap(x => [2.5, 5, 7.5].map(y => [x, y])) },
+  corridor: { name: 'Corridor 12×3×3 m, 4 collinear LEDs (ambiguity stress)', p: { roomX: 12, roomY: 3, roomZ: 3 }, leds: [[1.5, 1.5], [4.5, 1.5], [7.5, 1.5], [10.5, 1.5]] },
+  tri: { name: 'Small room 4×4×2.8 m, 3 LEDs', p: { roomX: 4, roomY: 4, roomZ: 2.8 }, leds: [[1, 1], [3, 1], [2, 3]] },
+  lowpower: { name: 'Wide beam 6×6×3 m, 4 LEDs, Φ½=70°, α_s=0.9', p: { roomX: 6, roomY: 6, semi: 70, alphaS: .9 }, leds: [[1.5, 1.5], [4.5, 1.5], [1.5, 4.5], [4.5, 4.5]] },
+};
+let LEDS = PRESETS.paper.leds.map(l => l.slice());
+
+// ------------------------------------------------------------------ build sidebar
+function buildSidebar() {
+  const host = $('#params'); host.innerHTML = '';
+  for (const [title, items] of PARAMS) {
+    const d = document.createElement('details'); d.open = title.startsWith('SC-IM') || title.startsWith('Room');
+    d.innerHTML = `<summary>${title}</summary>`;
+    for (const [id, label, def, mn, mx, st] of items) {
+      const row = document.createElement('label'); row.className = 'prow';
+      let inp;
+      if (typeof st === 'string' && st.startsWith('sel:')) {
+        inp = `<select id="p_${id}">${st.slice(4).split(',').map(v => `<option ${+v === def ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+      } else inp = `<input id="p_${id}" type="number" value="${def}" min="${mn}" max="${mx}" step="${st}">`;
+      row.innerHTML = `<span>${label}</span>${inp}`; d.appendChild(row);
+    }
+    host.appendChild(d);
+  }
+  const pre = $('#preset'); pre.innerHTML = Object.entries(PRESETS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
+  renderLeds();
+}
+function renderLeds() {
+  const host = $('#ledtable'); host.innerHTML = '';
+  LEDS.forEach((l, i) => {
+    const r = document.createElement('div'); r.className = 'ledrow';
+    r.innerHTML = `<b>TX${i + 1}</b><input type="number" step="0.25" value="${l[0]}" data-i="${i}" data-a="0"><input type="number" step="0.25" value="${l[1]}" data-i="${i}" data-a="1"><button data-del="${i}" title="remove">✕</button>`;
+    host.appendChild(r);
+  });
+  $$('input', host).forEach(e => e.onchange = () => { LEDS[+e.dataset.i][+e.dataset.a] = +e.value; onParamChange(); });
+  $$('button[data-del]', host).forEach(b => b.onclick = () => { if (LEDS.length > 3) { LEDS.splice(+b.dataset.del, 1); renderLeds(); onParamChange(); } });
+}
+function setParams(p) { for (const [k, v] of Object.entries(p)) { const e = $('#p_' + k); if (e) e.value = v; } }
+function resetDefaults() { for (const [, items] of PARAMS) for (const it of items) setParams({ [it[0]]: it[2] }); }
+function loadPreset(key) {
+  resetDefaults(); const P = PRESETS[key]; setParams(P.p); LEDS = P.leds.map(l => l.slice()); renderLeds(); onParamChange();
+}
+const num = id => +$('#p_' + id).value;
+function getRaw() {
+  const r = { room: [num('roomX'), num('roomY'), num('roomZ')], leds: LEDS.map(l => l.slice()), rxH: num('rxH'), semi: num('semi'), area: num('area'),
+    fov: num('fov'), alphaS: num('alphaS'), nP: num('nP'), nD: num('nD'), Q: num('Q'), wExp: num('wExp'), nSC: num('nSC') };
+  return r;
+}
+function getMP() { return { thr: num('thr'), knnK: num('knnK'), rfTrees: num('rfTrees'), rfLeaf: num('rfLeaf'), svmC: num('svmC'), svmEps: num('svmEps') }; }
+const getCfg = () => prepCfg(getRaw());
+const sigOf = (...extra) => JSON.stringify([getRaw(), extra, num('seed')]);
+function snrList() { const a = []; for (let s = num('snrLo'); s <= num('snrHi') + 1e-9; s += num('snrStep')) a.push(s); return a.length ? a : [15]; }
+
+// ------------------------------------------------------------------ plotting library
+function setupCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = Math.max(1, w * dpr); cv.height = Math.max(1, h * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  g.font = '12px system-ui, sans-serif'; return { g, w, h };
+}
+function niceTicks(lo, hi, n = 6) {
+  const span = hi - lo || 1, s0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(s0))), nm = s0 / mag;
+  const st = (nm < 1.5 ? 1 : nm < 3 ? 2 : nm < 7 ? 5 : 10) * mag, t = [];
+  for (let v = Math.ceil(lo / st - 1e-9) * st; v <= hi + 1e-9; v += st) t.push(+v.toPrecision(10));
+  return t;
+}
+function fmtTick(v) { const a = Math.abs(v); return a !== 0 && (a < 1e-3 || a >= 1e5) ? v.toExponential(0) : String(+v.toPrecision(6)); }
+function plot(cv, o) {
+  const { g, w, h } = setupCanvas(cv);
+  const ml = 62, mr = 14, mt = o.title ? 28 : 12, mb = o.xlabel ? 46 : 30;
+  const tx = v => o.xlog ? Math.log10(Math.max(v, 1e-12)) : v, ty = v => o.ylog ? Math.log10(Math.max(v, 1e-12)) : v;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  const ext = (x, y) => { if (Number.isFinite(x)) { x0 = Math.min(x0, tx(x)); x1 = Math.max(x1, tx(x)); } if (Number.isFinite(y)) { y0 = Math.min(y0, ty(y)); y1 = Math.max(y1, ty(y)); } };
+  for (const s of o.series) {
+    if (s.type === 'box') { ext(s.pos - .5, s.st.lo); ext(s.pos + .5, s.st.hi); (s.st.out || []).forEach(v => ext(s.pos, v)); }
+    else if (s.type === 'vline') ext(s.x, NaN); else if (s.type === 'hline') ext(NaN, s.y);
+    else if (s.type === 'bar') { ext(s.x - s.bw / 2, 0); ext(s.x + s.bw / 2, s.y); }
+    else for (let i = 0; i < s.x.length; i++) ext(s.x[i], s.y[i] + (s.type === 'hist' ? 0 : 0));
+  }
+  if (o.xlim) { if (o.xlim[0] != null) x0 = tx(o.xlim[0]); if (o.xlim[1] != null) x1 = tx(o.xlim[1]); }
+  if (o.ylim) { if (o.ylim[0] != null) y0 = ty(o.ylim[0]); if (o.ylim[1] != null) y1 = ty(o.ylim[1]); }
+  const yTopFree = !o.ylim || o.ylim[1] == null;
+  if (!o.ylim && !o.ylog && !o.yfree) y0 = Math.min(y0, 0);
+  if (!Number.isFinite(x0)) { x0 = 0; x1 = 1; } if (!Number.isFinite(y0)) { y0 = 0; y1 = 1; }
+  if (x1 === x0) x1 = x0 + 1; if (y1 === y0) y1 = y0 + 1;
+  if (o.yfree) y0 -= (y1 - y0) * .06; if (yTopFree) y1 += (y1 - y0) * .05; if (!o.xlim && !o.cats) { const p = (x1 - x0) * .02; x0 -= p; x1 += p; }
+  const X = v => ml + (tx(v) - x0) / (x1 - x0) * (w - ml - mr), Y = v => h - mb - (ty(v) - y0) / (y1 - y0) * (h - mt - mb);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#e5e7eb'; g.fillStyle = '#4b5563'; g.lineWidth = 1;
+  const ticksFor = (lo, hi, log) => { if (!log) return niceTicks(lo, hi); const t = []; for (let k = Math.ceil(lo); k <= Math.floor(hi); k++) t.push(k); return t; };
+  const xt = o.cats ? o.cats.map((_, i) => i) : ticksFor(x0, x1, o.xlog), yt = ticksFor(y0, y1, o.ylog);
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  xt.forEach((v, i) => { const px = ml + ((o.xlog ? v : v) - x0) / (x1 - x0) * (w - ml - mr); g.beginPath(); g.moveTo(px, mt); g.lineTo(px, h - mb); g.stroke();
+    g.fillText(o.cats ? o.cats[i] : (o.xlog ? '1e' + v : fmtTick(v)), px, h - mb + 5); });
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  yt.forEach(v => { const py = h - mb - (v - y0) / (y1 - y0) * (h - mt - mb); g.beginPath(); g.moveTo(ml, py); g.lineTo(w - mr, py); g.stroke(); g.fillText(o.ylog ? '1e' + v : fmtTick(v), ml - 6, py); });
+  g.strokeStyle = '#9ca3af'; g.strokeRect(ml, mt, w - ml - mr, h - mt - mb);
+  g.save(); g.beginPath(); g.rect(ml, mt, w - ml - mr, h - mt - mb); g.clip();
+  for (const s of o.series) {
+    g.strokeStyle = g.fillStyle = s.color || '#1f77b4'; g.lineWidth = s.lw || 2; g.setLineDash(s.dash || []);
+    if (s.type === 'line') {
+      g.beginPath(); let st = false;
+      for (let i = 0; i < s.x.length; i++) { if (!Number.isFinite(s.y[i])) { st = false; continue; } const px = X(s.x[i]), py = Y(s.y[i]); st ? g.lineTo(px, py) : g.moveTo(px, py); st = true; }
+      g.stroke(); g.setLineDash([]);
+      if (s.markers) for (let i = 0; i < s.x.length; i++) if (Number.isFinite(s.y[i])) { g.beginPath(); g.arc(X(s.x[i]), Y(s.y[i]), 3.5, 0, 7); g.fill(); }
+    } else if (s.type === 'scatter') {
+      g.globalAlpha = s.alpha || 1;
+      for (let i = 0; i < s.x.length; i++) { g.beginPath(); g.arc(X(s.x[i]), Y(s.y[i]), s.r || 3, 0, 7); s.hollow ? g.stroke() : g.fill(); } g.globalAlpha = 1;
+    } else if (s.type === 'hist' || s.type === 'bar') {
+      g.globalAlpha = s.alpha || .35;
+      const xs = s.type === 'bar' ? [s.x] : s.x, ys = s.type === 'bar' ? [s.y] : s.y, bw = s.bw;
+      for (let i = 0; i < xs.length; i++) { const a = X(xs[i] - bw / 2), b = X(xs[i] + bw / 2); g.fillRect(a, Y(ys[i]), b - a - 1, Y(0) - Y(ys[i])); }
+      g.globalAlpha = 1;
+      if (s.label2) { g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(s.label2, X(s.x), Y(s.y) - 2); }
+    } else if (s.type === 'vline') { g.beginPath(); g.moveTo(X(s.x), mt); g.lineTo(X(s.x), h - mb); g.stroke(); }
+    else if (s.type === 'hline') { g.beginPath(); g.moveTo(ml, Y(s.y)); g.lineTo(w - mr, Y(s.y)); g.stroke(); }
+    else if (s.type === 'box') {
+      const st = s.st, a = X(s.pos - .3), b = X(s.pos + .3), cx = X(s.pos);
+      g.globalAlpha = .25; g.fillRect(a, Y(st.q3), b - a, Y(st.q1) - Y(st.q3)); g.globalAlpha = 1;
+      g.strokeRect(a, Y(st.q3), b - a, Y(st.q1) - Y(st.q3));
+      g.beginPath(); g.moveTo(a, Y(st.med)); g.lineTo(b, Y(st.med)); g.moveTo(cx, Y(st.q3)); g.lineTo(cx, Y(st.hi)); g.moveTo(cx, Y(st.q1)); g.lineTo(cx, Y(st.lo));
+      g.moveTo(cx - 6, Y(st.hi)); g.lineTo(cx + 6, Y(st.hi)); g.moveTo(cx - 6, Y(st.lo)); g.lineTo(cx + 6, Y(st.lo)); g.stroke();
+      (st.out || []).forEach(v => { g.beginPath(); g.arc(cx, Y(v), 2, 0, 7); g.stroke(); });
+    }
+    g.setLineDash([]);
+  }
+  g.restore();
+  g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  if (o.title) { g.font = 'bold 13px system-ui'; g.fillText(o.title, (ml + w - mr) / 2, 18); g.font = '12px system-ui'; }
+  if (o.xlabel) g.fillText(o.xlabel, (ml + w - mr) / 2, h - 6);
+  if (o.ylabel) { g.save(); g.translate(14, (mt + h - mb) / 2); g.rotate(-Math.PI / 2); g.fillText(o.ylabel, 0, 0); g.restore(); }
+  const leg = o.series.filter(s => s.label);
+  if (leg.length && !o.nolegend) {
+    let lw = 0; leg.forEach(s => lw = Math.max(lw, g.measureText(s.label).width)); lw += 34;
+    const lx = o.legendLeft ? ml + 8 : w - mr - lw - 6, ly = mt + 6;
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(lx, ly, lw, leg.length * 17 + 6); g.strokeStyle = '#d1d5db'; g.strokeRect(lx, ly, lw, leg.length * 17 + 6);
+    leg.forEach((s, i) => { const yy = ly + 14 + i * 17; g.strokeStyle = g.fillStyle = s.color; g.lineWidth = 2.5; g.setLineDash(s.dash || []);
+      g.beginPath(); g.moveTo(lx + 6, yy - 4); g.lineTo(lx + 24, yy - 4); g.stroke(); g.setLineDash([]); g.fillStyle = '#111'; g.textAlign = 'left'; g.fillText(s.label, lx + 28, yy); });
+  }
+}
+function cmap(t) {
+  const st = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+  t = Math.min(1, Math.max(0, t)) * 4; const i = Math.min(3, Math.floor(t)), f = t - i;
+  return `rgb(${st[i].map((v, k) => Math.round(v + (st[i + 1][k] - v) * f)).join(',')})`;
+}
+function heat(cv, o) {
+  const { g, w, h } = setupCanvas(cv); const ml = 40, mr = o.cbar ? 54 : 12, mt = o.title ? 26 : 10, mb = 30;
+  const W = w - ml - mr, Hh = h - mt - mb, rx = o.xr, ry = o.yr, sc = Math.min(W / (rx[1] - rx[0]), Hh / (ry[1] - ry[0]));
+  const pw = (rx[1] - rx[0]) * sc, ph = (ry[1] - ry[0]) * sc, ox = ml + (W - pw) / 2, oy = mt + (Hh - ph) / 2;
+  const X = v => ox + (v - rx[0]) * sc, Y = v => oy + ph - (v - ry[0]) * sc;
+  const ny = o.Z.length, nx = o.Z[0].length, cw = pw / nx, ch = ph / ny;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    g.fillStyle = cmap((o.Z[j][i] - o.zmin) / (o.zmax - o.zmin || 1)); g.fillRect(ox + i * cw, oy + ph - (j + 1) * ch, cw + .6, ch + .6);
+  }
+  g.strokeStyle = '#6b7280'; g.strokeRect(ox, oy, pw, ph);
+  g.fillStyle = '#374151'; g.textAlign = 'center'; g.textBaseline = 'top';
+  niceTicks(rx[0], rx[1], 5).forEach(v => g.fillText(fmtTick(v), X(v), oy + ph + 4));
+  g.textAlign = 'right'; g.textBaseline = 'middle'; niceTicks(ry[0], ry[1], 5).forEach(v => g.fillText(fmtTick(v), ox - 4, Y(v)));
+  (o.leds || []).forEach(l => { g.beginPath(); g.arc(X(l[0]), Y(l[1]), 5, 0, 7); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#111'; g.stroke(); });
+  if (o.title) { g.fillStyle = '#111'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.font = 'bold 13px system-ui'; g.fillText(o.title, ox + pw / 2, 17); g.font = '12px system-ui'; }
+  if (o.cbar) {
+    const cx = w - mr + 14, cy0 = oy, cy1 = oy + ph;
+    for (let k = 0; k < 60; k++) { g.fillStyle = cmap(1 - k / 59); g.fillRect(cx, cy0 + (cy1 - cy0) * k / 60, 12, (cy1 - cy0) / 60 + 1); }
+    g.fillStyle = '#374151'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    niceTicks(o.zmin, o.zmax, 5).forEach(v => g.fillText(fmtTick(v), cx + 16, cy1 - (v - o.zmin) / (o.zmax - o.zmin || 1) * (cy1 - cy0)));
+    if (o.cbLabel) g.fillText(o.cbLabel, cx - 2, cy0 - 8);
+  }
+  return { X, Y, sc, ox, oy, pw, ph };
+}
+function boxStats(a) {
+  const q1 = quantile(a, .25), med = quantile(a, .5), q3 = quantile(a, .75), iqr = q3 - q1;
+  let lo = Infinity, hi = -Infinity; const out = [];
+  for (const v of a) { if (v < q1 - 1.5 * iqr || v > q3 + 1.5 * iqr) out.push(v); else { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
+  return { q1, med, q3, lo, hi, out };
+}
+function table(el, head, rows, cls) {
+  el.innerHTML = `<table class="${cls || ''}"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td${i ? '' : ' class="l"'}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+function csvDownload(name, head, rows) {
+  const txt = [head.join(','), ...rows.map(r => r.join(','))].join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = name; a.click();
+}
+
+// ------------------------------------------------------------------ job runner
+var STATE = {}; let cancelFlag = false, busy = false;
+async function job(name, fn) {
+  if (busy) return; busy = true; cancelFlag = false;
+  const bar = $('#bar'), msg = $('#msg'), box = $('#status'); box.hidden = false;
+  const cb = (f, t) => { bar.style.width = (100 * Math.min(1, f)).toFixed(1) + '%'; if (t) msg.textContent = t; };
+  msg.textContent = name + '…'; cb(0);
+  const t0 = performance.now();
+  try { await fn(cb, () => cancelFlag); } catch (e) { console.error(e); alert('Error: ' + e.message); }
+  busy = false; box.hidden = true; STATE.lastTime = (performance.now() - t0) / 1000;
+  refreshStale();
+}
+function stale(id, ok) { const e = $('#' + id); if (!e) return; e.className = 'note ' + (ok ? 'ok' : 'warn'); e.textContent = ok ? `Up to date · ${STATE.lastTime ? STATE.lastTime.toFixed(1) + ' s' : ''}` : 'Parameters changed since this result — run again to refresh.'; }
+function refreshStale() {
+  for (const [k, id] of [['fig3', 'st_fig3'], ['fig4', 'st_fig4'], ['ber', 'st_ber'], ['ml', 'st_ml'], ['maps', 'st_maps']]) if (STATE[k]) stale(id, STATE[k].sig === currentSig(k));
+}
+function currentSig(k) {
+  if (k === 'fig3') return sigOf(snrList(), num('trials'));
+  if (k === 'fig4') return sigOf(num('designSnr'), num('pdfTrials'));
+  if (k === 'ml') return sigOf(num('designSnr'), num('nTrain'), num('nTest'), getMP());
+  if (k === 'maps') return sigOf(num('designSnr'), num('nTrain'), num('nTest'), getMP(), +$('#gridn').value, +$('#reps').value, +$('#margin').value);
+  if (k === 'ber') return sigOf(berOpts());
+}
+function onParamChange() { drawSetup(); refreshStale(); runFix(); }
+
+// ------------------------------------------------------------------ Tab 1: setup
+function drawSetup() {
+  const c = getCfg(); if (c.H <= 0) { $('#setupinfo').textContent = 'Receiver plane must lie below the LEDs.'; return; }
+  const mode = $('#hm').value, nx = 70, ny = Math.max(10, Math.round(70 * c.room[1] / c.room[0]));
+  const Z = [], g = new Float64Array(c.L); let zmin = Infinity, zmax = -Infinity;
+  for (let j = 0; j < ny; j++) { const row = []; for (let i = 0; i < nx; i++) {
+    gains(c, (i + .5) / nx * c.room[0], (j + .5) / ny * c.room[1], g);
+    let v; const arr = [...g];
+    if (mode === 'min') v = 10 * Math.log10(Math.max(Math.min(...arr), 1e-9)); else if (mode === 'max') v = 10 * Math.log10(Math.max(Math.max(...arr), 1e-9));
+    else v = arr.filter(x => x > 0).length;
+    row.push(v); zmin = Math.min(zmin, v); zmax = Math.max(zmax, v); } Z.push(row); }
+  heat($('#cv_setup'), { Z, zmin, zmax, xr: [0, c.room[0]], yr: [0, c.room[1]], leds: c.leds, cbar: true, title: 'Receiver plane (top view), ○ = LED', cbLabel: mode === 'cnt' ? '#LEDs' : 'dB' });
+  // constellation
+  const s = c.cst; plot($('#cv_const'), { series: [{ type: 'scatter', x: [...s.sr], y: [...s.si], color: '#1f77b4', r: 5 }], title: `Superimposed constellation (α_s=${c.alphaS})`, xlabel: 'I', ylabel: 'Q', yfree: true });
+  const gc = gains(c, 0, 0);
+  $('#setupinfo').innerHTML = `<table><tbody>
+    <tr><td class="l">Vertical separation H</td><td>${c.H.toFixed(2)} m</td></tr>
+    <tr><td class="l">Lambertian order m</td><td>${c.m.toFixed(3)}</td></tr>
+    <tr><td class="l">h₀ = (m+1)A/(2πH²)</td><td>${((c.m + 1) * c.area / (2 * Math.PI * c.H ** 2)).toExponential(3)}</td></tr>
+    <tr><td class="l">LEDs / hypotheses per symbol</td><td>${c.L} / ${c.K}</td></tr>
+    <tr><td class="l">Gains at (0,0) [dB]</td><td>${[...gc].map(v => (10 * Math.log10(Math.max(v, 1e-9))).toFixed(1)).join(', ')}</td></tr>
+    <tr><td class="l">Frame</td><td>${c.nP} pilots + ${c.nD} data per LED</td></tr></tbody></table>`;
+  if (c.alphaS < .55) $('#setupinfo').insertAdjacentHTML('beforeend', '<p class="note warn">Layer powers almost equal – layers cannot be separated.</p>');
+}
+let FIX = { x: .4, y: .5, seed: 7, snr: 15 };
+function runFix() {
+  const c = getCfg(); if (c.H <= 0) return;
+  FIX.x = Math.min(FIX.x, c.room[0]); FIX.y = Math.min(FIX.y, c.room[1]);
+  const g = gains(c, FIX.x, FIX.y), rng = new RNG(FIX.seed), est = estimateFrame(c, g, FIX.snr, rng, { sic: true, jml: true });
+  const pos = {}, xy = [0, 0]; for (const k of ['rss', 'sic', 'jml']) { trilaterate(c, est[k], xy); pos[k] = xy.slice(); }
+  const names = { rss: 'RSS-only', sic: 'SIC-aided', jml: 'JML-aided' };
+  const cv = $('#cv_fix'); if (cv.clientWidth < 10) return; const { g: ctx, w, h } = setupCanvas(cv);
+  const pad = 26, sc = Math.min((w - 2 * pad) / c.room[0], (h - 2 * pad) / c.room[1]), ox = (w - c.room[0] * sc) / 2, oy = (h - c.room[1] * sc) / 2;
+  const X = v => ox + v * sc, Y = v => h - oy - v * sc; FIX.map = { X: (px) => (px - ox) / sc, Y: (py) => (h - oy - py) / sc };
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#f9fafb'; ctx.fillRect(X(0), Y(c.room[1]), c.room[0] * sc, c.room[1] * sc); ctx.strokeStyle = '#9ca3af'; ctx.strokeRect(X(0), Y(c.room[1]), c.room[0] * sc, c.room[1] * sc);
+  c.leds.forEach((l, i) => { const gj = Math.max(est.jml[i], 1e-6), d = c.H * Math.pow(gj, -1 / (c.m + 3)), r = Math.sqrt(Math.max(d * d - c.H * c.H, 0));
+    ctx.strokeStyle = PAL[i % 7]; ctx.globalAlpha = .55; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(X(l[0]), Y(l[1]), r * sc, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#facc15'; ctx.strokeStyle = '#111'; ctx.beginPath(); ctx.arc(X(l[0]), Y(l[1]), 6, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#111'; ctx.fillText('TX' + (i + 1), X(l[0]) + 8, Y(l[1]) - 6); });
+  for (const k of ['rss', 'sic', 'jml']) { ctx.fillStyle = COL[names[k]]; ctx.beginPath(); ctx.arc(X(pos[k][0]), Y(pos[k][1]), 6, 0, 7); ctx.fill(); }
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(FIX.x) - 7, Y(FIX.y) - 7); ctx.lineTo(X(FIX.x) + 7, Y(FIX.y) + 7); ctx.moveTo(X(FIX.x) - 7, Y(FIX.y) + 7); ctx.lineTo(X(FIX.x) + 7, Y(FIX.y) - 7); ctx.stroke(); ctx.lineWidth = 1;
+  ctx.fillStyle = '#6b7280'; ctx.fillText('Click inside the room to move the receiver  (dotted circles = JML ranges)', 8, h - 6);
+  const rows = [['TRUE', ...[...g].map(v => v.toFixed(4)), FIX.x.toFixed(2), FIX.y.toFixed(2), '0']];
+  for (const k of ['rss', 'sic', 'jml']) rows.push([`<span style="color:${COL[names[k]]}">●</span> ${names[k]}`, ...[...est[k]].map(v => v.toFixed(4)), pos[k][0].toFixed(2), pos[k][1].toFixed(2), Math.hypot(pos[k][0] - FIX.x, pos[k][1] - FIX.y).toFixed(3)]);
+  table($('#fixtab'), ['', ...c.leds.map((_, i) => 'ĝ' + (i + 1)), 'x̂', 'ŷ', 'error (m)'], rows);
+  $('#fixnote').textContent = `Hard-decision index-error rate in this frame: SIC ${(est.st.sicI / Math.max(est.st.n, 1)).toFixed(2)}, JML ${(est.st.jmlI / Math.max(est.st.n, 1)).toFixed(2)}. A single frame is noisy — see Fig. 3 for averages.`;
+}
+
+// ------------------------------------------------------------------ Tab 2: BER
+function berOpts() {
+  const txt = $('#alloc').value, allocs = txt.split(';').map(s => s.split(',').map(Number)).filter(a => a.length === 2 && a.every(Number.isFinite));
+  return { allocs, nSym: +$('#nsym').value, lo: +$('#blo').value, hi: +$('#bhi').value, st: +$('#bst').value, det: [$('#dj').checked && 'jml', $('#ds').checked && 'sic'].filter(Boolean),
+    nx: +$('#nx').value, ny: +$('#ny').value, fx: +$('#fx').value, fy: +$('#fy').value };
+}
+async function runBER() {
+  await job('BER simulation', async (cb, cancel) => {
+    const c = getCfg(), o = berOpts(), rng = new RNG(num('seed') + 11), res = [];
+    const snrs = []; for (let s = o.lo; s <= o.hi; s += o.st) snrs.push(s);
+    const total = o.allocs.length * o.det.length * snrs.length; let done = 0;
+    for (const [an, af] of o.allocs) for (const det of o.det) {
+      const aS = Math.max(an, af), ys = [];
+      for (const snr of snrs) {
+        const b = [[o.nx, o.ny, an], [o.fx, o.fy, af]].map(([x, y, a]) => berLink(c, x, y, 0, aS, a >= aS - 1e-12, snr, o.nSym, det, rng));
+        ys.push((b[0] + b[1]) / 2); cb(++done / total, `α=(${an},${af}) ${det.toUpperCase()} @ ${snr} dB`); await tick(); if (cancel()) return;
+      }
+      res.push({ an, af, det, snrs, ys });
+    }
+    STATE.ber = { sig: currentSig('ber'), res, nSym: o.nSym }; drawBER();
+  });
+}
+function drawBER() {
+  const r = STATE.ber; if (!r) return; const keys = []; r.res.forEach(x => { const k = x.an + ',' + x.af; if (!keys.includes(k)) keys.push(k); });
+  plot($('#cv_ber'), { series: r.res.map(x => ({ type: 'line', x: x.snrs, y: x.ys.map(v => Math.max(v, .5 / r.nSym)), color: PAL[keys.indexOf(x.an + ',' + x.af) % 7], dash: x.det === 'sic' ? [5, 4] : [], markers: x.det === 'jml', label: `(${x.an}, ${x.af}) ${x.det.toUpperCase()}` })),
+    ylog: true, ylim: [Math.pow(10, Math.floor(Math.log10(.5 / r.nSym))), 1], xlabel: 'SNR (dB)', ylabel: 'Average BER', legendLeft: true });
+  stale('st_ber', true);
+}
+
+// ------------------------------------------------------------------ Tab 3: Fig 3 / Fig 4
+async function runFig3() {
+  await job('Fig. 3 sweep', async (cb, cancel) => {
+    const c = getCfg(), r = await expPositioningVsSNR(c, snrList(), num('trials'), num('seed'), cb, cancel); if (!r) return;
+    STATE.fig3 = { sig: currentSig('fig3'), res: r }; drawFig3();
+  });
+}
+function drawFig3() {
+  const r = STATE.fig3; if (!r) return; const R = r.res, xs = R.map(v => v.snr);
+  plot($('#cv_fig3'), { series: [['rss', 'RSS-only'], ['sic', 'SIC-aided'], ['jml', 'JML-aided']].map(([k, n]) => ({ type: 'line', x: xs, y: R.map(v => v[k]), color: COL[n], label: n, markers: true })),
+    xlabel: 'SNR (dB)', ylabel: 'Mean positioning error (m)', ylog: $('#f3log').checked, ylim: $('#f3log').checked ? null : [0, null] });
+  table($('#tab_fig3'), ['SNR dB', 'RSS [m]', 'SIC [m]', 'JML [m]', 'SIC idx err', 'JML idx err'], R.map(v => [v.snr, f3(v.rss), f3(v.sic), f3(v.jml), f3(v.sicIdx), f3(v.jmlIdx)]));
+  const worse = R.filter(v => v.sic > v.rss).map(v => v.snr), best = R.filter(v => v.jml <= Math.min(v.rss, v.sic) + 1e-12).length;
+  $('#sum_fig3').textContent = `SIC-aided is worse than the pilot-only baseline at SNR = ${worse.length ? worse.join(', ') : 'none of the'} dB. JML-aided is best at ${best}/${R.length} SNR points.`;
+  stale('st_fig3', true);
+}
+async function runFig4() {
+  await job('Fig. 4', async (cb, cancel) => {
+    const c = getCfg(), r = await expBaselineErrors(c, num('designSnr'), num('pdfTrials'), num('seed') + 4, cb, cancel); if (!r) return;
+    STATE.fig4 = { sig: currentSig('fig4'), res: r }; drawFig4();
+  });
+}
+function pdfSeries(arr, xs, color, label) {
+  const y = kde(arr, xs), d = xs[1] - xs[0], nb = 40, hmax = Math.max(...xs), bins = new Float64Array(nb);
+  for (const v of arr) { const b = Math.min(nb - 1, Math.floor(v / hmax * nb)); bins[b]++; }
+  const bw = hmax / nb; return [{ type: 'hist', x: [...bins].map((_, i) => (i + .5) * bw), y: [...bins].map(v => v / (arr.length * bw)), bw, color, alpha: .25 }, { type: 'line', x: [...xs], y: [...y], color, label, lw: 2.5 }];
+}
+function drawFig4() {
+  const r = STATE.fig4; if (!r) return; const mx = Math.max(2.5, ...r.res.rss, ...r.res.jml), xs = Float64Array.from({ length: 300 }, (_, i) => i / 299 * mx);
+  plot($('#cv_fig4'), { series: [...pdfSeries(r.res.rss, xs, COL['RSS-only'], 'RSS-only'), ...pdfSeries(r.res.jml, xs, COL['JML-only'], 'JML-only')], xlabel: 'Positioning error (m)', ylabel: 'PDF' });
+  const m1 = mean(r.res.rss), m2 = mean(r.res.jml), fr = a => a.filter(v => v < .2).length / a.length;
+  $('#sum_fig4').innerHTML = `Mean error: RSS-only <b>${f3(m1)} m</b> → JML-only <b>${f3(m2)} m</b> (${(100 * (1 - m2 / m1)).toFixed(1)} % lower). Fraction below 0.2 m: ${fr(r.res.rss).toFixed(2)} → ${fr(r.res.jml).toFixed(2)}.`;
+  stale('st_fig4', true);
+}
+
+// ------------------------------------------------------------------ Tab 4: ML
+const clipP = (c, P, n) => { const o = new Float64Array(P); for (let i = 0; i < n; i++) { o[2 * i] = Math.min(Math.max(o[2 * i], 0), c.room[0]); o[2 * i + 1] = Math.min(Math.max(o[2 * i + 1], 0), c.room[1]); } return o; };
+async function runML() {
+  await job('ML pipeline', async (cb, cancel) => {
+    const c = getCfg(), mp = getMP(), rng = new RNG(num('seed') + 100);
+    const train = await makeDataset(c, num('nTrain'), num('designSnr'), rng, false, null, f => cb(f * .45, 'Generating training data'), cancel); if (!train) return;
+    const test = await makeDataset(c, num('nTest'), num('designSnr'), rng, true, null, f => cb(.45 + f * .1, 'Generating test data'), cancel); if (!test) return;
+    const res = await trainAll(train, test, mp, (f, t) => cb(.55 + .45 * f, t), num('seed'), cancel);
+    const n = test.n, errs = { 'RSS-only': errsOf(test.PR, test.P, n), 'JML-only': errsOf(test.PJ, test.P, n) };
+    for (const k of ['KNN', 'RF', 'SVM']) errs[k] = errsOf(clipP(c, res.pred[k], n), test.P, n);
+    STATE.ml = { sig: currentSig('ml'), train, test, res, errs, c, mp }; const nsv = res.info; $('#svinfo').textContent = `SVM support vectors: ε-SVR ${nsv.svrSV.join(' / ')} (x / y), C-SVC ${nsv.svcSV} of ${train.n} training samples.`; STATE.maps = null;
+    drawML(); drawCls(); $('#st_timing').textContent = '';
+  });
+}
+const ORDER = ['RSS-only', 'JML-only', 'KNN', 'RF', 'SVM'];
+function drawML() {
+  const M = STATE.ml; if (!M) return; const E = M.errs;
+  plot($('#cv_f5'), { series: ORDER.map((k, i) => ({ type: 'box', pos: i, st: boxStats(E[k]), color: COL[k] })), cats: ORDER, ylabel: 'Positioning error (m)', xlim: [-.6, 4.6] });
+  table($('#tab_f5'), ['', 'Mean', 'Median', 'Q1', 'Q3', 'Max', '≤ 1 m'], ORDER.map(k => [k, f3(mean(E[k])), f3(median(E[k])), f3(quantile(E[k], .25)), f3(quantile(E[k], .75)), f3(Math.max(...E[k])), (E[k].filter(v => v <= 1).length / E[k].length).toFixed(2)]));
+  const base = mean(E['JML-only']); $('#sum_f5').textContent = 'Mean-error change vs JML-only: ' + ['KNN', 'RF', 'SVM'].map(k => `${k} ${(100 * (mean(E[k]) - base) / base).toFixed(1)} %`).join(' · ') + `   (${M.test.n} test points)`;
+  const xm = Math.min(3, Math.max(...ORDER.map(k => Math.max(...E[k]))));
+  plot($('#cv_f6'), { series: ORDER.map(k => { const s = Float64Array.from(E[k]).sort(); return { type: 'line', x: [0, ...s], y: [0, ...s.map((_, i) => (i + 1) / s.length)], color: COL[k], label: k, lw: 2.5 }; }), xlim: [0, xm], ylim: [0, 1], xlabel: 'Positioning error (m)', ylabel: 'CDF', legendLeft: false });
+  const mx = Math.max(1.5, ...['KNN', 'RF', 'SVM'].map(k => Math.max(...E[k]))), xs = Float64Array.from({ length: 250 }, (_, i) => i / 249 * mx);
+  plot($('#cv_f7'), { series: ['KNN', 'RF', 'SVM'].map(k => ({ type: 'line', x: [...xs], y: [...kde(E[k], xs)], color: COL[k], label: `${k} (mean ${f3(mean(E[k]))} m)`, lw: 2.5 })), xlabel: 'Positioning error (m)', ylabel: 'PDF' });
+  stale('st_ml', true); $('#maps_wrap').hidden = false;
+  if (STATE.maps) drawMaps();
+}
+async function runMaps() {
+  const M = STATE.ml; if (!M) return alert('Run the ML pipeline first.');
+  await job('Spatial maps', async (cb, cancel) => {
+    const c = M.c, gn = +$('#gridn').value, reps = +$('#reps').value, mg = +$('#margin').value, rng = new RNG(num('seed') + 8);
+    const Pg = []; for (let j = 0; j < gn; j++) for (let i = 0; i < gn; i++) Pg.push([mg + (c.room[0] - 2 * mg) * (gn > 1 ? i / (gn - 1) : .5), mg + (c.room[1] - 2 * mg) * (gn > 1 ? j / (gn - 1) : .5)]);
+    const Pr = []; for (const p of Pg) for (let r = 0; r < reps; r++) Pr.push(p);
+    const d = await makeDataset(c, Pr.length, num('designSnr'), rng, true, Pr, f => cb(f * .8, 'Simulating frames'), cancel); if (!d) return;
+    const Xs = M.res.sc.apply(d.X, d.n), E = { 'RSS-only': errsOf(d.PR, d.P, d.n), 'JML-only': errsOf(d.PJ, d.P, d.n) };
+    for (const k of ['KNN', 'RF', 'SVM']) { cb(.85, 'Predicting ' + k); await tick(); E[k] = errsOf(clipP(c, M.res.models[k].predict(Xs, d.n), d.n), d.P, d.n); }
+    const maps = {}; for (const k of ORDER) { const Z = []; for (let j = 0; j < gn; j++) { const row = []; for (let i = 0; i < gn; i++) { let s = 0; const b = (j * gn + i) * reps; for (let r = 0; r < reps; r++) s += E[k][b + r]; row.push(s / reps); } Z.push(row); } maps[k] = Z; }
+    STATE.maps = { sig: currentSig('maps'), maps, gn, mg, c }; drawMaps();
+  });
+}
+function drawMaps() {
+  const R = STATE.maps; if (!R) return; const { maps, gn, mg, c } = R; let zmax = 0; ORDER.forEach(k => maps[k].forEach(r => r.forEach(v => zmax = Math.max(zmax, v))));
+  ORDER.forEach(k => heat($('#cv_m_' + k), { Z: maps[k], zmin: 0, zmax, xr: [mg, c.room[0] - mg].map((v, i) => i ? v : v), yr: [mg, c.room[1] - mg], leds: c.leds.map(l => l), title: k, cbar: k === 'SVM', cbLabel: 'm' }));
+  const rows = ORDER.map(k => { let ro = 0, nr = 0, ri = 0, ni = 0, all = []; for (let j = 0; j < gn; j++) for (let i = 0; i < gn; i++) { const v = maps[k][j][i]; all.push(v); if (i === 0 || j === 0 || i === gn - 1 || j === gn - 1) { ro += v; nr++; } else { ri += v; ni++; } }
+    ro /= nr; ri = ni ? ri / ni : NaN; return [k, f3(ro), f3(ri), f3(ro / ri), f3(Math.max(...all)), f3(std(all))]; });
+  table($('#tab_maps'), ['', 'Outer ring [m]', 'Interior [m]', 'Ring / interior', 'Max [m]', 'Std of map [m]'], rows); stale('st_maps', true);
+}
+
+// ------------------------------------------------------------------ Tab 5: classification
+function drawCls() {
+  const M = STATE.ml; if (!M) return; const y = M.res.labTe, mets = {}; for (const k of ['KNN', 'RF', 'SVM']) mets[k] = classMetrics(y, M.res.cls[k]);
+  mets.Trivial = classMetrics(y, new Uint8Array(y.length).fill(1)); const npos = y.reduce((a, b) => a + b, 0);
+  $('#cls_info').textContent = `Test set: ${y.length} samples, ${npos} reliable (${(100 * npos / y.length).toFixed(0)} %) at threshold ${M.mp.thr} m.`;
+  const names = ['KNN', 'RF', 'SVM'], keys = [['acc', 'Accuracy'], ['prec', 'Precision'], ['rec', 'Recall'], ['f1', 'F1']];
+  plot($('#cv_f9'), { series: keys.flatMap(([k, lab], j) => names.map((n, i) => ({ type: 'bar', x: i + (j - 1.5) * .2, y: mets[n][k], bw: .19, color: PAL[j], alpha: .85, label: i === 0 ? lab : undefined, label2: mets[n][k].toFixed(2) }))), cats: names, ylim: [0, 1.1], xlim: [-.6, 2.6], ylabel: 'Score', legendLeft: true });
+  const rows = [...names, 'Trivial'].map(k => { const m = mets[k]; return [k === 'Trivial' ? 'Trivial (always positive)' : k, m.acc.toFixed(2), m.prec.toFixed(2), m.rec.toFixed(2), m.f1.toFixed(2), m.spec.toFixed(2), m.bal.toFixed(2), `${m.tn} / ${m.tn + m.fp}`]; });
+  table($('#tab_t2'), ['Model', 'Acc.', 'Prec.', 'Rec.', 'F1', 'Spec.', 'Bal. Acc.', 'Unreliable flagged'], rows);
+  const bs = names.reduce((a, b) => mets[a].spec >= mets[b].spec ? a : b), bf = names.reduce((a, b) => mets[a].f1 >= mets[b].f1 ? a : b);
+  $('#cls_sum').textContent = `Best F1: ${bf} · best specificity (flags unreliable fixes): ${bs}. The trivial classifier already reaches accuracy ${mets.Trivial.acc.toFixed(2)}, so specificity / balanced accuracy are the informative metrics.`;
+  const cm = $('#cms'); cm.innerHTML = '';
+  names.forEach(k => { const m = mets[k], mx = Math.max(m.tp, m.tn, m.fp, m.fn);
+    const cell = (v, ok) => `<td style="background:rgba(${ok ? '31,119,180' : '214,39,40'},${(.1 + .6 * v / mx).toFixed(2)})">${v}</td>`;
+    cm.insertAdjacentHTML('beforeend', `<div class="cm"><b>${k}</b><table><tr><th></th><th>Pred. unreliable</th><th>Pred. reliable</th></tr><tr><th>Actual unreliable</th>${cell(m.tn, 1)}${cell(m.fp, 0)}</tr><tr><th>Actual reliable</th>${cell(m.fn, 0)}${cell(m.tp, 1)}</tr></table></div>`); });
+  STATE.mets = mets;
+}
+
+// ------------------------------------------------------------------ Tab 6: complexity
+async function runTiming() {
+  const M = STATE.ml; if (!M) return alert('Run the ML pipeline first (tab 4).');
+  await job('Timing study', async (cb, cancel) => {
+    const maxN = Math.min(M.train.n, +$('#tmax').value), runs = +$('#truns').value, nq = 200;
+    const sizes = [500, 1000, 2000, 5000, 10000, 20000].filter(n => n <= maxN); if (!sizes.length) sizes.push(maxN);
+    const F = M.train.F, Xs = M.res.sc.apply(M.train.X, M.train.n), Xq = new Float64Array(nq * F); for (let i = 0; i < nq; i++) for (let j = 0; j < F; j++) Xq[i * F + j] = Xs[(i % M.train.n) * F + j];
+    const out = { KNN: { tr: [], pr: [] }, RF: { tr: [], pr: [] }, SVM: { tr: [], pr: [] } }, ones = n => new Float64Array(n).fill(1); let step = 0;
+    for (const n of sizes) for (const name of ['KNN', 'RF', 'SVM']) {
+      const tt = [], tp = [];
+      for (let r = 0; r < runs; r++) {
+        const X = Xs.subarray(0, n * F), Y = M.train.P.subarray(0, n * 2); let m; const t0 = performance.now();
+        if (name === 'KNN') m = new KNN(M.mp.knnK, true).fit(X, n, F, Y, 2);
+        else if (name === 'RF') m = await new Forest({ trees: M.mp.rfTrees, leaf: M.mp.rfLeaf, mtry: F, seed: r + 1 }).fit(X, n, F, Y, 2, ones(n), null, cancel);
+        else m = await new SVR({ C: M.mp.svmC, eps: M.mp.svmEps }).fit(X, n, F, Y, 2, ones(n), (f, t) => cb(step / (sizes.length * 3) + f / (sizes.length * 3), `N=${n} SVM: ${t}`), cancel);
+        tt.push(performance.now() - t0); const t1 = performance.now(); m.predict(Xq, nq); tp.push(performance.now() - t1); await tick();
+      }
+      out[name].tr.push(median(tt) / 1000); out[name].pr.push(median(tp)); cb(++step / (sizes.length * 3), `N=${n}: ${name}`); if (cancel()) return;
+    }
+    STATE.timing = { sizes, out }; drawTiming();
+  });
+}
+function drawTiming() {
+  const T = STATE.timing; if (!T) return; const log = $('#tlog').checked;
+  for (const [id, key, yl] of [['cv_t1', 'tr', 'Training time (s)'], ['cv_t2', 'pr', 'Prediction time, 200 queries (ms)']])
+    plot($('#' + id), { series: ['KNN', 'RF', 'SVM'].map(k => ({ type: 'line', x: T.sizes, y: T.out[k][key].map(v => Math.max(v, 1e-4)), color: COL[k], label: k, markers: true })), ylog: log, xlabel: 'Training samples N', ylabel: yl, legendLeft: true });
+}
+
+// ------------------------------------------------------------------ Tab 7: paper vs sim
+const PAPER = [
+  ['JML-aided mean error @ 15 dB', 0.43, () => f3x('jml', 15)], ['RSS-only mean error @ 15 dB', 0.59, () => f3x('rss', 15)], ['SIC-aided mean error @ 15 dB', 0.83, () => f3x('sic', 15)],
+  ['JML-aided mean error @ 20 dB', 0.18, () => f3x('jml', 20)], ['JML-aided mean error @ 35 dB', 0.016, () => f3x('jml', 35)], ['RSS-only mean error @ 35 dB', 0.046, () => f3x('rss', 35)],
+  ['Index error rate @ 15 dB', 0.47, () => f3x('jmlIdx', 15)],
+  ['RSS-only mean error (Fig 4)', 0.596, () => STATE.fig4 && mean(STATE.fig4.res.rss)], ['JML-only mean error (Fig 4)', 0.454, () => STATE.fig4 && mean(STATE.fig4.res.jml)],
+  ['RF mean error', 0.307, () => STATE.ml && mean(STATE.ml.errs.RF)], ['KNN mean error', 0.334, () => STATE.ml && mean(STATE.ml.errs.KNN)], ['SVM mean error', 0.345, () => STATE.ml && mean(STATE.ml.errs.SVM)],
+  ['Median error — RSS-only', 0.372, () => STATE.ml && median(STATE.ml.errs['RSS-only'])], ['Median error — JML-only', 0.244, () => STATE.ml && median(STATE.ml.errs['JML-only'])],
+  ['Median error — RF', 0.215, () => STATE.ml && median(STATE.ml.errs.RF)], ['SVM specificity', 0.64, () => STATE.mets && STATE.mets.SVM.spec], ['RF specificity', 0.55, () => STATE.mets && STATE.mets.RF.spec], ['KNN specificity', 0.47, () => STATE.mets && STATE.mets.KNN.spec],
+  ['BER floor, equal power (0.5, 0.5)', 0.19, () => { const r = STATE.ber && STATE.ber.res.find(x => x.an === .5 && x.af === .5); return r && mean(r.ys.slice(-3)); }],
+];
+function f3x(k, snr) { const r = STATE.fig3 && STATE.fig3.res.find(v => v.snr === snr); return r ? r[k] : null; }
+function drawPaper() {
+  table($('#tab_paper'), ['Quantity', 'Paper', 'This app', 'Δ'], PAPER.map(([n, p, f]) => { let v = null; try { v = f(); } catch (e) { } const ok = v !== null && v !== undefined && Number.isFinite(v);
+    return [n, p, ok ? v.toFixed(3) : '—', ok ? ((v - p) / p * 100 >= 0 ? '+' : '') + ((v - p) / p * 100).toFixed(0) + ' %' : '']; }));
+}
+
+// ------------------------------------------------------------------ wiring
+function initTabs() {
+  $$('.tabbtn').forEach(b => b.onclick = () => { $$('.tabbtn').forEach(x => x.classList.toggle('on', x === b)); $$('.tab').forEach(t => t.hidden = t.id !== b.dataset.t);
+    if (b.dataset.t === 't7') drawPaper(); redrawAll(); });
+}
+function redrawAll() { drawSetup(); runFix(); drawBER(); drawFig3(); drawFig4(); if (STATE.ml) { drawML(); drawCls(); } drawTiming(); }
+async function runAll() {
+  await runFig3(); await runFig4(); await runBER(); await runML(); if (STATE.ml) await runMaps();
+}
+function saveScenario() {
+  const o = { raw: getRaw(), params: Object.fromEntries(PARAMS.flatMap(([, it]) => it.map(p => [p[0], num(p[0])]))), leds: LEDS };
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 2)], { type: 'application/json' })); a.download = 'vlp_scenario.json'; a.click();
+}
+function loadScenario(file) {
+  const r = new FileReader(); r.onload = () => { try { const o = JSON.parse(r.result); setParams(o.params); LEDS = o.leds; renderLeds(); onParamChange(); } catch (e) { alert('Invalid scenario file'); } }; r.readAsText(file);
+}
+window.addEventListener('DOMContentLoaded', () => {
+  buildSidebar(); initTabs();
+  $('#params').addEventListener('change', onParamChange);
+  $('#preset').onchange = e => loadPreset(e.target.value);
+  $('#addled').onclick = () => { LEDS.push([+(num('roomX') / 2).toFixed(2), +(num('roomY') / 2).toFixed(2)]); renderLeds(); onParamChange(); };
+  $('#reset').onclick = () => loadPreset('paper'); $('#preset').value = 'paper';
+  $('#runall').onclick = runAll; $('#cancel').onclick = () => cancelFlag = true;
+  $('#save').onclick = saveScenario; $('#load').onchange = e => e.target.files[0] && loadScenario(e.target.files[0]);
+  $('#hm').onchange = drawSetup;
+  $('#b_ber').onclick = runBER; $('#b_f3').onclick = runFig3; $('#b_f4').onclick = runFig4; $('#b_ml').onclick = runML; $('#b_maps').onclick = runMaps; $('#b_time').onclick = runTiming;
+  $('#f3log').onchange = drawFig3; $('#tlog').onchange = drawTiming;
+  $('#csv3').onclick = () => STATE.fig3 && csvDownload('fig3.csv', ['snr', 'rss', 'sic', 'jml', 'sic_idx_err', 'jml_idx_err'], STATE.fig3.res.map(v => [v.snr, v.rss, v.sic, v.jml, v.sicIdx, v.jmlIdx]));
+  $('#csvml').onclick = () => { const M = STATE.ml; if (!M) return; const n = M.test.n; csvDownload('ml_test_errors.csv', ['x', 'y', ...ORDER], Array.from({ length: n }, (_, i) => [M.test.P[2 * i], M.test.P[2 * i + 1], ...ORDER.map(k => M.errs[k][i])])); };
+  $('#fixseed').onchange = e => { FIX.seed = +e.target.value; runFix(); }; $('#fixsnr').onchange = e => { FIX.snr = +e.target.value; runFix(); };
+  $('#cv_fix').onclick = e => { if (!FIX.map) return; const r = e.target.getBoundingClientRect(), c = getCfg(); FIX.x = Math.min(Math.max(FIX.map.X(e.clientX - r.left), 0), c.room[0]); FIX.y = Math.min(Math.max(FIX.map.Y(e.clientY - r.top), 0), c.room[1]); runFix(); };
+  $('#newframe').onclick = () => { FIX.seed = Math.floor(Math.random() * 1e6); $('#fixseed').value = FIX.seed; runFix(); };
+  window.addEventListener('resize', () => redrawAll());
+  drawSetup(); runFix();
+});
+</script>
+</body></html>
